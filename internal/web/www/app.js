@@ -882,13 +882,13 @@ async function loadUsage() {
   $('#usageCards').innerHTML = `
     <div class="card" style="flex:1;min-width:150px"><div style="opacity:.8;font-size:12px">${t('usage_today')}</div>
       <div style="font-size:22px;font-weight:600;font-variant-numeric:tabular-nums">${fmtTokens(tks.today)}</div>
-      <div style="opacity:.75;font-size:11.5px">${tks.todayReqs || 0} ${t('usage_req_unit').trim()}${tks.cacheHit ? ' · ' + t('usage_cache_hit') + ' ' + Math.round(tks.cacheHit * 100) + '%' : ''}</div></div>
+      <div style="opacity:.75;font-size:12px">${tks.todayReqs || 0} ${t('usage_req_unit').trim()}${tks.cacheHit ? ' · ' + t('usage_cache_hit') + ' ' + Math.round(tks.cacheHit * 100) + '%' : ''}</div></div>
     <div class="card" style="flex:1;min-width:150px"><div style="opacity:.8;font-size:12px">${t('usage_week')}</div>
       <div style="font-size:22px;font-weight:600;font-variant-numeric:tabular-nums">${fmtTokens(tks.week)}</div>
-      <div style="opacity:.75;font-size:11.5px">&nbsp;</div></div>
+      <div style="opacity:.75;font-size:12px">&nbsp;</div></div>
     <div class="card" style="flex:1;min-width:150px"><div style="opacity:.8;font-size:12px">${t('usage_requests')}</div>
       <div style="font-size:22px;font-weight:600;font-variant-numeric:tabular-nums">${fmtNum(tks.allReqs ?? tks.requests ?? 0)}</div>
-      <div style="opacity:.75;font-size:11.5px">${t('usage_tracked')} ${tks.tracked || 0}</div></div>`;
+      <div style="opacity:.75;font-size:12px">${t('usage_tracked')} ${tks.tracked || 0}</div></div>`;
   // 各账号额度与占比：折叠为一行总积分，点右侧小三角展开完整明细
   const accs = d.accounts || [];
   $('#usageQuotaList').innerHTML = accs.length ? accs.map((x, i) => {
@@ -2610,7 +2610,7 @@ function renderPricesTable() {
     const disp = (m.name && m.name !== m.id) ? m.name : prettyModelId(m.id);
     return `<tr>
       <td><div style="font-weight:600">${esc(disp)}</div>
-        <div style="opacity:.7;font-size:11.5px;margin-top:1px;font-family:var(--mono)">${esc(m.id)}</div></td>
+        <div style="opacity:.7;font-size:12px;margin-top:1px;font-family:var(--mono)">${esc(m.id)}</div></td>
       <td>${m.vendor ? `<span class="badge" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle">${esc(m.vendor)}</span>` : '<span style="opacity:.5">—</span>'}</td>
       <td style="text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums">${fmtPrice(m.input)} ${curSym(m.currency)}</td>
       <td style="text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums">${fmtPrice(m.output)} ${curSym(m.currency)}</td>

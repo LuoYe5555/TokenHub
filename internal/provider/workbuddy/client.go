@@ -384,7 +384,14 @@ func (p *Provider) Quota(ctx context.Context, acct *store.Account) (*store.Quota
 			continue
 		}
 		if st >= 400 {
-			lastErr = provider.ClassifyBody(st, nil)
+			// 上游 2026-11 起部分业务错误改用 HTTP 400 + JSON 返回：
+			// 若响应体已解码出业务码/消息，优先用业务错误（非凭据问题），
+			// 避免 get-user-resource 被误报成 client(400) 触发无谓的凭据轮换。
+			if out.Code != 0 || out.Msg != "" {
+				lastErr = fmt.Errorf("code=%d %s", out.Code, out.Msg)
+			} else {
+				lastErr = provider.ClassifyBody(st, nil)
+			}
 			continue
 		}
 		if out.Code != 0 {
@@ -438,19 +445,24 @@ func (p *Provider) Checkin(ctx context.Context, acct *store.Account) (bool, stri
 		Msg  string `json:"msg"`
 	}
 	st, err := httpx.DoJSON(ctx, "POST", s.BillingBase+s.BillingPath+"/daily-checkin", h, map[string]any{}, &out, 30*time.Second)
-	if st >= 400 {
-		// 网关层拒绝（401/403 等）返回的是 HTML，必须按状态码分类，
-		// 否则调度器拿到的是裸 decode 错误，无法识别为凭据失效去恢复。
-		return false, "", provider.ClassifyBody(st, nil)
-	}
 	if err != nil {
+		if st >= 400 {
+			// 网关层拒绝（401/403 等）返回的是 HTML，decode 失败——必须按状态码分类，
+			// 否则调度器拿到的是裸 decode 错误，无法识别为凭据失效去恢复。
+			return false, "", provider.ClassifyBody(st, nil)
+		}
 		return false, "", err
+	}
+	// 上游 2026-11 起把「已签到」改为 HTTP 400 + JSON(code=10001) 返回（原为 200）：
+	// 必须先识别业务码再按状态码分类，否则会把「今日已签到」误报成 client(400)。
+	if out.Code == 10001 || strings.Contains(out.Msg, "已签到") || strings.Contains(strings.ToLower(out.Msg), "already") {
+		return true, "今日已签到", nil
+	}
+	if st >= 400 {
+		return false, "", provider.ClassifyBody(st, nil)
 	}
 	if out.Code == 0 {
 		return false, "签到成功", nil
-	}
-	if out.Code == 10001 || strings.Contains(out.Msg, "已签到") || strings.Contains(strings.ToLower(out.Msg), "already") {
-		return true, "今日已签到", nil
 	}
 	return false, out.Msg, fmt.Errorf("签到失败: %s", out.Msg)
 }

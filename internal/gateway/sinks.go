@@ -38,6 +38,18 @@ func (s *OpenAIStreamSink) Wrote() bool {
 	return s.wrote
 }
 
+// WriteKeepalive 缓冲期间给客户端写 SSE 注释行保活（": keep-alive"）。
+// SSE 协议规定注释行被解析器忽略，不产生内容；字节流动可重置客户端读超时。
+func (s *OpenAIStreamSink) WriteKeepalive() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.wrote = true
+	fmt.Fprint(s.w, ": keep-alive\n\n")
+	if s.flusher != nil {
+		s.flusher.Flush()
+	}
+}
+
 func (s *OpenAIStreamSink) write(payload map[string]any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -286,6 +298,17 @@ func (s *AnthropicStreamSink) Wrote() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.wrote
+}
+
+// WriteKeepalive 缓冲期间给客户端写 SSE 注释行保活（不触发 message_start）。
+func (s *AnthropicStreamSink) WriteKeepalive() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.wrote = true
+	fmt.Fprint(s.w, ": keep-alive\n\n")
+	if s.flusher != nil {
+		s.flusher.Flush()
+	}
 }
 
 func (s *AnthropicStreamSink) ensureStart() {

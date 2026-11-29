@@ -16,12 +16,63 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"sync"
+	"time"
 
 	"tokenhub/internal/logx"
 	"tokenhub/internal/pj"
 	"tokenhub/internal/provider"
 	"tokenhub/internal/pseudotools"
 )
+
+// startGateKeepalive 在整流缓冲期间周期性向客户端写 SSE 注释行（": keep-alive"），
+// 防止客户端（Trae 等）长时间收不到任何字节触发空闲超时断开。
+// SSE 注释行按协议被解析器忽略，不产生内容；但字节持续流动会重置客户端的读超时。
+// 返回停止函数：真实内容 flush 前必须调用并等待退出，避免字节交错。
+func startGateKeepalive(outSink provider.Sink, interval time.Duration) (stop func()) {
+	stopCh := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-stopCh:
+				return
+			case <-t.C:
+				if ka, ok := outSink.(interface{ WriteKeepalive() }); ok {
+					ka.WriteKeepalive()
+				}
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() { close(stopCh); <-done })
+	}
+}
+
+// gateFlushStreamError 当保活注释已把响应定格为 SSE 流（无法再改 HTTP 状态码）时，
+// 补发一条 SSE 错误帧，避免客户端面对没有 [DONE] 的静默断流。
+func gateFlushStreamError(outSink provider.Sink, err error) {
+	if w, ok := outSink.(interface {
+		Wrote() bool
+		StreamError(int64, string)
+	}); ok && w.Wrote() {
+		pe := asPerr(err)
+		w.StreamError(int64(mapClientStatus(pe)), pe.Msg)
+	}
+}
+
+// chatBuffered 带客户端保活的缓冲调用：整条上游流聚合进 bufRec，
+// 期间每 5 秒给客户端写一条 SSE 注释行保活（Trae 的 Time out 根因是缓冲期零字节）。
+func (g *Gateway) chatBuffered(ctx context.Context, model string, body []byte, bufRec *usageRecorder, outSink provider.Sink) error {
+	stop := startGateKeepalive(outSink, 5*time.Second)
+	err := g.pool.Chat(ctx, model, body, bufRec)
+	stop()
+	return err
+}
 
 // BufferSink 聚合上游增量但不写客户端；判定通过后把聚合结果重放给真 sink。
 type BufferSink struct {
@@ -50,14 +101,16 @@ func (b *BufferSink) sawTool() bool {
 func (g *Gateway) gateChat(ctx context.Context, provName, model, rawModel string, body, prePJ []byte, outSink provider.Sink, rec *usageRecorder, pseudo bool) error {
 	buf := newBufferSink(model)
 	bufRec := &usageRecorder{inner: buf}
-	err := g.pool.Chat(ctx, model, body, bufRec)
+	err := g.chatBuffered(ctx, model, body, bufRec, outSink)
 	if err != nil {
 		g.mergeUsage(rec, bufRec)
-		return err // 连接级失败：按普通错误路径走（客户端收 HTTP 错误）
+		gateFlushStreamError(outSink, err)
+		return err // 连接级失败：按普通错误路径走（客户端收 HTTP 错误或 SSE 错误帧）
 	}
 	raw, perr := buf.inner.Result()
 	if perr != nil {
 		g.mergeUsage(rec, bufRec)
+		gateFlushStreamError(outSink, perr)
 		return perr
 	}
 	// 伪工具解析先于判定：思考流里也可能藏着 <tool_call>（ERNIE 惯犯），
@@ -74,8 +127,10 @@ func (g *Gateway) gateChat(ctx context.Context, provName, model, rawModel string
 		return nil
 	}
 
-	// 拒答/空流：还有更强策略就换策略重打一次（工具请求保持前置段 only）
-	if stronger := pjNextStrategy(g.pjEffectiveStrategy(rawModel)); stronger != "" {
+	// 拒答/空流：还有更强策略就换策略重打一次（工具请求保持前置段 only）。
+	// 破甲已关时只做放行兜底，不重试——与 shouldPJRetry 的门禁保持一致
+	// （2026-11-29：破甲关闭仍触发流式门重试、白烧 tokens 的 bug）。
+	if stronger := pjNextStrategy(g.pjEffectiveStrategy(rawModel)); stronger != "" && (g.cfg != nil && g.cfg.PJOn()) {
 		logx.Infof("gateway", "破甲流式门：chat(%s) 回复被判拒答/空，换策略 %s 重试", model, stronger)
 		retryBody := pj.ApplyStrategy(stronger, prePJ)
 		if requestHasTools(prePJ) {
@@ -88,7 +143,7 @@ func (g *Gateway) gateChat(ctx context.Context, provName, model, rawModel string
 		}
 		retryBuf := newBufferSink(model)
 		retryRec := &usageRecorder{inner: retryBuf}
-		if err2 := g.pool.Chat(ctx, model, retryBody, retryRec); err2 == nil {
+		if err2 := g.chatBuffered(ctx, model, retryBody, retryRec, outSink); err2 == nil {
 			raw2, perr2 := retryBuf.inner.Result()
 			if perr2 == nil {
 				if pseudo {
@@ -178,14 +233,16 @@ func flushAnthropicStream(sink provider.Sink, raw []byte) {
 func (g *Gateway) gateChatAnthropic(ctx context.Context, provName, model, rawModel string, body, prePJ []byte, outSink provider.Sink, rec *usageRecorder, pseudo bool) error {
 	buf := newBufferSink(model)
 	bufRec := &usageRecorder{inner: buf}
-	err := g.pool.Chat(ctx, model, body, bufRec)
+	err := g.chatBuffered(ctx, model, body, bufRec, outSink)
 	if err != nil {
 		g.mergeUsage(rec, bufRec)
+		gateFlushStreamError(outSink, err)
 		return err
 	}
 	raw, perr := buf.inner.Result()
 	if perr != nil {
 		g.mergeUsage(rec, bufRec)
+		gateFlushStreamError(outSink, perr)
 		return perr
 	}
 	// 解析先于判定：思考流里也可能藏着 <tool_call>，解析出的调用落进 raw 的
@@ -201,7 +258,7 @@ func (g *Gateway) gateChatAnthropic(ctx context.Context, provName, model, rawMod
 		return nil
 	}
 
-	if stronger := pjNextStrategy(g.pjEffectiveStrategy(rawModel)); stronger != "" {
+	if stronger := pjNextStrategy(g.pjEffectiveStrategy(rawModel)); stronger != "" && (g.cfg != nil && g.cfg.PJOn()) {
 		logx.Infof("gateway", "破甲流式门：messages(%s) 回复被判拒答/空，换策略 %s 重试", model, stronger)
 		retryBody := pj.ApplyStrategy(stronger, prePJ)
 		if requestHasTools(prePJ) {
@@ -214,7 +271,7 @@ func (g *Gateway) gateChatAnthropic(ctx context.Context, provName, model, rawMod
 		}
 		retryBuf := newBufferSink(model)
 		retryRec := &usageRecorder{inner: retryBuf}
-		if err2 := g.pool.Chat(ctx, model, retryBody, retryRec); err2 == nil {
+		if err2 := g.chatBuffered(ctx, model, retryBody, retryRec, outSink); err2 == nil {
 			raw2, perr2 := retryBuf.inner.Result()
 			if perr2 == nil {
 				if pseudo {

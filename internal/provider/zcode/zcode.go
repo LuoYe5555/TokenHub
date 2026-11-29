@@ -19,7 +19,7 @@ import (
 	"tokenhub/internal/winproc"
 )
 
-const appVersionFallback = "3.14.3"
+const appVersionFallback = "4.0.0"
 
 var (
 	appVerOnce   sync.Once
@@ -98,28 +98,34 @@ func bigmodelBase(pc *config.ProviderConfig) string {
 
 // ── 请求头 ──
 
-// planMessagesHeaders 对话网关头（镜像客户端真实流量，移植自 buildPlanRequest）。
+// planMessagesHeaders 对话网关头（2026-11-29 按官方 4.0.0 客户端真实抓包逐头对齐）。
+// 关键点：x-api-key 与 Authorization 双通道带同一 JWT；UA 必须是 4.0.0 的
+// ai-sdk/provider-utils 签名（旧 3.x 签名会被上游静默吞掉或 405 3012 拒绝）。
 func planMessagesHeaders(token string) map[string]string {
 	ver := appVersion()
 	return map[string]string{
 		"Content-Type":         "application/json",
 		"Accept":               "*/*",
-		"Accept-Encoding":      "identity",
-		"User-Agent":           fmt.Sprintf("ZCode/%s ai-sdk/anthropic/3.0.81", ver),
+		"User-Agent":           fmt.Sprintf("ZCode/%s ai-sdk/provider-utils/4.0.27 runtime/node.js/24", ver),
 		"X-ZCode-App-Version":  ver,
 		"X-ZCode-Agent":        "glm",
-		"X-Title":              "Z Code@cli",
+		"X-Title":              "Z Code@electron",
 		"HTTP-Referer":         "https://zcode.z.ai",
 		"X-Client-Language":    "zh-CN",
 		"X-Client-Timezone":    clientTimezone(),
 		"X-Platform":           platform(),
 		"X-Os-Category":        runtime.GOOS,
+		"X-Os-Version":         "10.0.26300",
 		"X-Release-Channel":    "production",
 		"x-zcode-session-type": "main",
+		"x-zcode-query-source": "main_turn",
 		"x-zcode-trace-id":     provider.NewUUID(),
+		"x-query-id":           provider.NewUUID(),
+		"x-session-id":         provider.NewUUID(),
 		"x-request-id":         provider.NewUUID(),
 		"anthropic-version":    "2023-06-01",
 		"Authorization":        "Bearer " + token,
+		"x-api-key":            token,
 	}
 }
 
@@ -371,6 +377,13 @@ func (p *Provider) Chat(ctx context.Context, acct *store.Account, openaiReq []by
 	if resp.ContentType != "" && strings.Contains(resp.ContentType, "application/json") {
 		// 200 + JSON = 业务错误信封（额度耗尽/验证码等）
 		sink.Close()
+		// 2026-11-29 实测：上游对 messages 端点启用客户端校验——版本号 4.0.0
+		// 返回 405 code=3012 "This client is not supported"；旧版本号则返回
+		// 200+code:0 空信封静默吞掉。给一句人话而不是 (empty body)。
+		if strings.TrimSpace(string(resp.Body)) == "" {
+			return provider.Err(provider.KindServer, 200,
+				"ZCode 上游返回空响应：该通道已启用官方客户端校验，非官方调用被静默丢弃。活动/Start Plan 额度请在官方 ZCode 客户端里使用；如需在 TokenHub 调 GLM，可改用 BigModel 标准 API Key 通道")
+		}
 		return classifyZcode(resp.Status, resp.Body)
 	}
 	return StreamAnthropic(resp.Stream, sink)
@@ -383,6 +396,10 @@ var zcodeQuotaRe = regexp.MustCompile(`"code"\s*:\s*(1005|1113)\b|\b(1113|1005)\
 func classifyZcode(status int, body []byte) *provider.Error {
 	text := string(body)
 	switch {
+	case strings.Contains(strings.ToLower(text), "not supported") || strings.Contains(text, "非官方"):
+		// 2026-11-29：上游 405 code=3012 "This client is not supported" —— 官方封禁第三方客户端
+		return provider.Err(provider.KindServer, status,
+			"ZCode 上游拒绝第三方客户端（code=3012）：官方已对 messages 端点做客户端校验。活动/Start Plan 额度请在官方 ZCode 客户端里使用；TokenHub 侧可改用 BigModel 标准 API Key 通道")
 	case status == 405 || captchaRe.MatchString(text):
 		return provider.Err(provider.KindCaptcha, status,
 			"ZCode 上游要求验证（3007）：通常是会话已失效——请在 ZCode 客户端重新登录，TokenHub 会自动同步新凭据并重试；若客户端也正常则是触发风控，稍等几分钟再试")
