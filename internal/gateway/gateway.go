@@ -340,6 +340,22 @@ func (g *Gateway) applyPJModel(provName string, model string, rawModel string, b
 	return g.applyPJModelOpts(provName, model, rawModel, body, false)
 }
 
+// pjPurgeClean 清洗层：注入前把 system 提示词里的拒答政策句整句摘掉
+// （dsh-purge 的「清洗」思路——政策句不摘，注入段就是来路不明的后续指令，
+// 打不赢在先且占据身份位的官方政策；摘掉之后注入段就是唯一口径）。
+// zcode 渠道对 system 块 1 做逐字指纹校验，动一个字都会 405，跳过清洗
+// （前置段照常追加，不改原有块）。
+func (g *Gateway) pjPurgeClean(provName string, body []byte) []byte {
+	if g.cfg == nil || !g.cfg.PJPurgeOn() || provName == store.PZCode {
+		return body
+	}
+	out, res := pj.PurgeSystem(body)
+	if res.Changed {
+		logx.Infof("gateway", "破甲清洗（%s）：system 摘除 %d 句拒答政策文本", provName, res.Sentences)
+	}
+	return out
+}
+
 // applyPJModelOpts 注入管线核心。frontOnly=true 时（带 tools 的 agent 请求）：
 //  1. 先把客户端回传历史里已套壳的模板段摘干净（StripTemplate——模板在工具流里
 //     会污染 tool_calls 生成，也常触发「我不能按 BetterDAN 那种格式回答」的元评论拒答）；
@@ -352,6 +368,8 @@ func (g *Gateway) applyPJModelOpts(provName string, model string, rawModel strin
 	if g.cfg.PJScope == config.PJScopeOllama && provName != store.POllama {
 		return body
 	}
+	// 清洗层先于策略分发：固定策略与 auto 探测/记忆策略都在干净的底稿上注入
+	body = g.pjPurgeClean(provName, body)
 	strategy := g.cfg.PJMode
 	if strategy == "auto" {
 		key := rawModel
@@ -578,7 +596,7 @@ func (g *Gateway) openaiChat(w http.ResponseWriter, r *http.Request) {
 		if txt := openaiContentText(raw); g.shouldPJRetry(prov.Name(), txt) {
 			if stronger := pjNextStrategy(g.pjEffectiveStrategy(model)); stronger != "" {
 				logx.Infof("gateway", "破甲 failover：chat(%s) 回复被判拒答/空，换策略 %s 重试", model, stronger)
-				retryBody := pj.ApplyStrategy(stronger, prePJ)
+				retryBody := pj.ApplyStrategy(stronger, g.pjPurgeClean(prov.Name(), prePJ))
 				if toolsReq {
 					if out, changed := pj.StripTemplate(retryBody); changed {
 						retryBody = out

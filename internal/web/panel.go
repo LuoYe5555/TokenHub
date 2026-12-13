@@ -182,6 +182,7 @@ func (p *Panel) Register(mux *http.ServeMux) {
 	api("POST /api/panel/accel", p.handleAccelToggle)
 	api("GET /api/panel/pj/status", p.handlePJStatus)
 	api("POST /api/panel/pj/reset", p.handlePJReset)
+	api("POST /api/panel/pj/auto/delete", p.handlePJAutoDelete)
 
 	api("POST /api/panel/account", p.handleAccountAdd)
 	api("PATCH /api/panel/account/{id}", p.handleAccountPatch)
@@ -334,6 +335,32 @@ func (p *Panel) handlePJReset(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
+// handlePJAutoDelete 删除单个模型的 auto 记忆（面板自动记忆表格的「清除」按钮）。
+// 模型名取 ?model= 查询参数，也兼容 {"model":"..."} JSON body。
+func (p *Panel) handlePJAutoDelete(w http.ResponseWriter, r *http.Request) {
+	model := strings.TrimSpace(r.URL.Query().Get("model"))
+	if model == "" {
+		var req struct {
+			Model string `json:"model"`
+		}
+		if b, err := io.ReadAll(io.LimitReader(r.Body, 4096)); err == nil && json.Unmarshal(b, &req) == nil {
+			model = strings.TrimSpace(req.Model)
+		}
+	}
+	if model == "" {
+		writeErr(w, 400, "missing model")
+		return
+	}
+	if p.pjAuto != nil {
+		if err := p.pjAuto.PJAutoDelete(model); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+	}
+	logx.Infof("panel", "破甲 auto：已删除模型 %s 的记忆", model)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
 // SetUpdater 注入更新器（main 启动时调用）。
 func (p *Panel) SetUpdater(u *updater.Manager) { p.upd = u }
 
@@ -342,10 +369,11 @@ type PJStatus interface {
 	PJStatusSnapshot() map[string]any
 }
 
-// PJAutoAccessor 破甲 auto 记忆的读取/重置（由 gateway 实现）。
+// PJAutoAccessor 破甲 auto 记忆的读取/重置/单条删除（由 gateway 实现）。
 type PJAutoAccessor interface {
 	PJAutoSnapshot() map[string]string
 	PJAutoReset() error
+	PJAutoDelete(model string) error
 }
 
 // SetPJ 注入破甲状态源与 auto 记忆（main 启动时调用）。

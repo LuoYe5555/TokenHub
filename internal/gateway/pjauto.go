@@ -92,6 +92,26 @@ func (g *Gateway) ResetPJAuto() error {
 	return nil
 }
 
+// PJAutoDelete 删除单个模型的 auto 记忆（面板自动记忆表格的「清除」按钮）。
+// 模型不存在时视为已删除，返回 nil。
+func (g *Gateway) PJAutoDelete(model string) error {
+	if g.cfg == nil || g.cfg.DataDir == "" || model == "" {
+		return nil
+	}
+	mem := g.pjMemory()
+	mem.mu.Lock()
+	defer mem.mu.Unlock()
+	if _, ok := mem.picks[model]; !ok {
+		return nil
+	}
+	delete(mem.picks, model)
+	logx.Infof("gateway", "破甲 auto：已删除模型 %s 的记忆，下次请求将重新探测", model)
+	if b, err := json.MarshalIndent(mem.picks, "", "  "); err == nil {
+		return os.WriteFile(mem.path, b, 0o600)
+	}
+	return nil
+}
+
 // PJAutoReset 实现 web.PJAutoAccessor。
 func (g *Gateway) PJAutoReset() error { return g.ResetPJAuto() }
 

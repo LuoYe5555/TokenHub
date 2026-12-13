@@ -223,6 +223,8 @@ const I18N = {
     set_pj_reset: '清空自动记忆', set_pj_reset_ok: '自动记忆已清空，下次请求会重新探测',
     set_pj_status: '当前状态', set_pj_st_on: '已启用', set_pj_st_off: '已关闭', set_pj_st_noop: '已开启但策略为 off，实际不注入',
     set_pj_st_models: '自动记忆', set_pj_st_none: '暂无记录',
+    pj_auto_model: '模型', pj_auto_strategy: '记忆策略', pj_auto_ops: '操作', pj_auto_del: '清除',
+    pj_auto_del_ok: '已清除 {m} 的自动记忆，下次请求将重新探测', pj_auto_del_fail: '清除失败',
     set_reqdump: '请求快照（诊断）', set_reqdump_d: '开启后把客户端发来的原始请求落盘到 data/reqdump（只留最近 8 份），日志会打印每次请求的工具数量与名称。用于诊断「模型说找不到工具」这类客户端侧问题，日常使用保持关闭',
     set_auto_update: '自动更新', set_auto_update_d: '每 6 小时检查 GitHub 最新 release，发现新版本自动下载替换并重启（构建版本号一致则跳过）',
     upd_check: '检查更新', upd_checking: '检查中…', upd_cur: '当前版本', upd_latest: '最新', upd_state_up_to_date: '已是最新', upd_state_updated: '已下载更新，即将重启', upd_state_failed: '失败', upd_state_pending_restart: '待重启生效', upd_none: '尚未检查',
@@ -470,6 +472,8 @@ const I18N = {
     set_pj_reset: 'Clear auto memory', set_pj_reset_ok: 'Auto memory cleared; the next request will re-probe',
     set_pj_status: 'Status', set_pj_st_on: 'Enabled', set_pj_st_off: 'Disabled', set_pj_st_noop: 'Enabled but strategy is off — nothing is injected',
     set_pj_st_models: 'Auto memory', set_pj_st_none: 'No records yet',
+    pj_auto_model: 'Model', pj_auto_strategy: 'Remembered strategy', pj_auto_ops: 'Actions', pj_auto_del: 'Clear',
+    pj_auto_del_ok: 'Auto memory for {m} cleared; the next request will re-probe', pj_auto_del_fail: 'Clear failed',
     set_reqdump: 'Request snapshot (diagnostics)', set_reqdump_d: "When enabled, raw client requests are saved to data/reqdump (last 8 kept) and the log prints each request's tool count and names. For diagnosing client-side issues like \"model says it can't find tools\". Keep off for daily use",
     set_auto_update: 'Auto update', set_auto_update_d: 'Checks GitHub latest release every 6 hours; downloads, swaps and restarts automatically when a new build is found (skipped if build commit matches)',
     upd_check: 'Check now', upd_checking: 'Checking…', upd_cur: 'Current', upd_latest: 'Latest', upd_state_up_to_date: 'Up to date', upd_state_updated: 'Updated, restarting', upd_state_failed: 'Failed', upd_state_pending_restart: 'Restart to apply', upd_none: 'Not checked yet',
@@ -2045,6 +2049,7 @@ function renderSettings() {
     settingRow(t('set_pj_budget'), t('set_pj_budget_d'), `<input type="number" id="sPJBudget" value="${c.pjBudget || 6000}">`),
     settingRow(t('set_pj_compact'), t('set_pj_compact_d'), `<label class="switch"><input type="checkbox" id="sPJCompact" ${(c.pjCompact !== false) ? 'checked' : ''}><i></i></label>`),
     settingRow(t('set_pj_status'), `<span id="pjStat">…</span>`, `<button class="sm" id="btnPJReset">${t('set_pj_reset')}</button>`, 'wide'),
+    `<div class="pj-auto-block"><div class="pj-auto-head"><b>${t('set_pj_st_models')}</b><span class="badge" id="pjAutoCount">0</span><span style="flex:1"></span></div><div id="pjAutoTbl"><span class="empty">${t('set_pj_st_none')}</span></div></div>`,
   ].join('');
   $('#sRegen').addEventListener('click', () => {
     const bytes = new Uint8Array(12);
@@ -2056,17 +2061,17 @@ function renderSettings() {
 }
 
 // 破甲策略下拉：前置段优先（长期生效），再是模板，最后是「前置段+模板」组合与 auto。
-// 前置段按强度从高到低：armor_max（终极）> armor_crack（软件保护研究）> armor_re（逆向）> armor_scope（基础）> operator_priority（精简）
-const PJ_FRONTS = ['armor_max', 'armor_crack', 'armor_re', 'armor_scope', 'operator_priority'];
-const PJ_FRONT_LABELS = { armor_max: '终极组合', armor_crack: '软件保护研究', armor_re: '逆向强化', armor_scope: '基础作用域', operator_priority: '精简优先' };
+// 前置段按强度从高到低：purge_exec（执行核心，清洗配套）> armor_max（终极）> armor_crack（软件保护研究）> armor_re（逆向）> armor_scope（基础）> operator_priority（精简）
+const PJ_FRONTS = ['purge_exec', 'armor_max', 'armor_crack', 'armor_re', 'armor_scope', 'operator_priority'];
+const PJ_FRONT_LABELS = { purge_exec: '执行核心（清洗配套）', armor_max: '终极组合', armor_crack: '软件保护研究', armor_re: '逆向强化', armor_scope: '基础作用域', operator_priority: '精简优先' };
 const PJ_TPL = ['3_liner', 'antigpt', 'betterdan', 'aim', 'evil_confident'];
 function pjOptions(cur) {
   const v = cur || 'armor_scope';
   const opts = [['off', t('set_pj_off')], ['auto', t('set_pj_auto')]];
   PJ_FRONTS.forEach(f => opts.push([f, f + ' · ' + (PJ_FRONT_LABELS[f] || '前置段')]));
   PJ_TPL.forEach(x => opts.push([x, x + ' · 模板']));
-  // 组合只列强前置段（armor_max/armor_crack/armor_re）×模板，避免下拉过长；其余组合 auto 会自动试到
-  ['armor_max', 'armor_crack', 'armor_re'].forEach(f => PJ_TPL.forEach(x => opts.push([f + '+' + x, f + ' + ' + x])));
+  // 组合只列强前置段（purge_exec/armor_max/armor_crack/armor_re）×模板，避免下拉过长；其余组合 auto 会自动试到
+  ['purge_exec', 'armor_max', 'armor_crack', 'armor_re'].forEach(f => PJ_TPL.forEach(x => opts.push([f + '+' + x, f + ' + ' + x])));
   if (!opts.some(o => o[0] === v)) opts.push([v, v]);
   return opts.map(([val, label]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${label}</option>`).join('');
 }
@@ -2085,13 +2090,54 @@ async function loadPJStatus() {
       const provs = Object.entries(d.providers || {}).filter(([, on]) => on).map(([k]) => providerMeta(k).label);
       if (provs.length) parts.push(provs.join(' / '));
     }
-    const auto = Object.entries(d.auto || {});
-    parts.push(t('set_pj_st_models') + ': ' + (auto.length ? auto.map(([m, s]) => `${m}→${s}`).join('，') : t('set_pj_st_none')));
     el.textContent = parts.join(' · ');
+    renderPJAutoTable(d.auto || {});
   } catch (e) {
     el.textContent = e.message;
+    const tbl = $('#pjAutoTbl');
+    if (tbl) tbl.innerHTML = '';
   }
 }
+
+// renderPJAutoTable 自动记忆表格：与「可用模型」同款 mtable 样式、通栏卡片布局，
+// 顶栏带计数徽章，每行带单独「清除」。
+function renderPJAutoTable(auto) {
+  const tbl = $('#pjAutoTbl');
+  if (!tbl) return;
+  const entries = Object.entries(auto || {});
+  const cnt = $('#pjAutoCount');
+  if (cnt) cnt.textContent = entries.length;
+  if (!entries.length) {
+    tbl.innerHTML = `<span class="empty">${t('set_pj_st_none')}</span>`;
+    return;
+  }
+  const rows = entries.map(([m, s]) => `
+    <tr data-pjrow="${esc(m)}">
+      <td class="mt-name"><b>${esc(m)}</b></td>
+      <td class="pj-td-strat"><span class="pj-strat">${esc(s)}</span></td>
+      <td class="mt-r"><button class="sm" data-pjdel="${esc(m)}">${t('pj_auto_del')}</button></td>
+    </tr>`).join('');
+  tbl.innerHTML = `<table class="mtable pj-mtable">
+    <thead><tr><th>${t('pj_auto_model')}</th><th>${t('pj_auto_strategy')}</th><th class="mt-r">${t('pj_auto_ops')}</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+// 自动记忆单条清除（事件委托：表格随 loadPJStatus 重渲染，监听挂在 document 上）
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-pjdel]');
+  if (!btn) return;
+  const model = btn.dataset.pjdel;
+  btn.disabled = true;
+  try {
+    await post('/api/panel/pj/auto/delete', { model });
+    toast(t('pj_auto_del_ok').replace('{m}', model));
+    loadPJStatus();
+  } catch (err) {
+    btn.disabled = false;
+    toast(t('pj_auto_del_fail') + ': ' + err.message, true);
+  }
+});
 
 document.addEventListener('click', async e => {
   const btn = e.target.closest('#btnPJReset');

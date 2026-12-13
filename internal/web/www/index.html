@@ -158,6 +158,16 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .mno{color:var(--muted);opacity:.65}
 .mtag{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid;line-height:1.6;white-space:nowrap}
 .mmul{font-size:12px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+/* 破甲自动记忆表格（复用 mtable；通栏卡片，同「可用模型」分组观感） */
+.pj-auto-block{border:1px solid var(--border);border-radius:9px;background:var(--card2);margin:2px 0 12px;overflow:hidden}
+.pj-auto-head{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--border)}
+.pj-auto-head b{font-size:13px}
+.pj-mtable tbody tr{cursor:default}
+.pj-mtable td{padding:6px 12px}
+.pj-mtable th:first-child,.pj-mtable td:first-child{padding-left:12px}
+.pj-td-strat{width:220px}
+.pj-strat{font-family:var(--mono);font-size:11.5px;opacity:.85}
+#pjAutoTbl .empty{display:block;padding:14px 12px}
 .keyline{display:flex;gap:8px;align-items:center}
 .keyline input{font-family:var(--mono)}
 .fmt-row{display:flex;gap:8px;align-items:center;margin-top:8px}

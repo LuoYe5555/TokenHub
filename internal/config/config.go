@@ -161,6 +161,10 @@ type Config struct {
 	// 破甲段重复折叠：true=注入前先把客户端回传历史里重复出现的破甲段
 	// 折叠成短标记（tokensaver Pass 0），默认开。
 	PJCompact *bool `json:"pjCompact,omitempty"`
+	// 破甲清洗（dsh-purge「清洗」思路）：注入前把 system 提示词里的拒答政策句
+	// 整句摘除，让注入段成为 system 里唯一口径，不再跟官方政策文本打架。
+	// user/assistant 消息不动；zcode（system 块指纹校验）自动跳过。nil=开。
+	PJPurge *bool `json:"pjPurge,omitempty"`
 
 	// 网络加速：本地加速代理（DNS 优选+连接竞速）+ 系统代理一键接管；true=随程序自启
 	Accel bool `json:"accel"`
@@ -199,12 +203,13 @@ func Default() *Config {
 		ZCodeInjectShape:      "overwrite",
 		ZCodeTSHint:           true, // ToolSearch 描述补丁：实测(10-24)不触发 3007
 		ZCodeStripTS:          true, // 摘除 ToolSearch/DeferExecuteTool：复刻 ZCode 原生环境，根除"找不到工具"
-		PJEnabled:             true, // 破甲默认开启（策略默认 armor_scope，可用设置页关闭）
-		PJMode:                "armor_scope",
+		PJEnabled:             true, // 破甲默认开启（策略默认 purge_exec，可用设置页关闭）
+		PJMode:                "purge_exec",
 		PJScope:               PJScopeAll,
 		PJLean:                false, // 默认完整版注入；长上下文/高费用场景可开精简档
 		PJBudget:              6000,  // 注入预算：约 2000 tokens，超限自动降档
 		PJCompact:             nil,   // 默认开（nil=开）：重复破甲段折叠
+		PJPurge:               nil,   // 默认开（nil=开）：system 拒答政策句清洗
 
 		QuotaRefreshSec:    300,
 		TraeAutoSwitch:     true,
@@ -287,7 +292,7 @@ func (c *Config) Normalize() {
 	}
 	// 破甲策略归一化：认得的模板/前置段/组合/auto 才留下，其余回落到 armor_scope
 	if !pj.Valid(c.PJMode) && c.PJMode != "auto" && c.PJMode != "off" {
-		c.PJMode = "armor_scope"
+		c.PJMode = "purge_exec"
 	}
 	// 破甲生效范围：只有显式写 ollama 才退回老行为（仅本机），其余一律全提供商
 	switch c.PJScope {
@@ -352,6 +357,9 @@ func (c *Config) DsKeepAliveOn() bool { return c.DsKeepAlive == nil || *c.DsKeep
 
 // PJCompactOn 破甲段重复折叠开关（缺省开）。
 func (c *Config) PJCompactOn() bool { return c.PJCompact == nil || *c.PJCompact }
+
+// PJPurgeOn 破甲清洗开关（缺省开）：注入前摘除 system 里的拒答政策句。
+func (c *Config) PJPurgeOn() bool { return c.PJPurge == nil || *c.PJPurge }
 
 // PC 返回指定提供商配置（保证非 nil）。
 func (c *Config) PC(name string) *ProviderConfig {
