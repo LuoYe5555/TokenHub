@@ -40,6 +40,9 @@ type Gateway struct {
 	// auto 探测 singleflight：同一模型同一时刻只允许一个探测在跑
 	pjProbeMu      sync.Mutex
 	pjProbeRunning map[string]bool
+	// auto 探测失败退避：上游连续报错（限流/参数错等）时暂停探测，
+	// 避免限流期间每个请求都再白打一发探测，把配额越烧越狠（pjauto.go）
+	pjProbeFails map[string]*pjProbeFail
 
 	// AfterCall 每次 API 调用完成后异步回调（参数：提供商名、成功与否），
 	// 用于触发额度快照自动刷新（可为 nil）。

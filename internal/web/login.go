@@ -429,6 +429,10 @@ func (p *Panel) handleImportLocalWB(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "未在本机找到 WorkBuddy / CodeBuddy 登录（%LOCALAPPDATA%\\CodeBuddyExtension\\Data\\Public\\auth）")
 		return
 	}
+	// 手动导入 = 明确意图，先清墓碑再导入（否则 AddAllUnique 会跳过已删账号）
+	for _, a := range accts {
+		p.store.ClearDeleted(store.PWorkBuddy, a.UID)
+	}
 	added := localimport.AddAllUnique(p.store, store.PWorkBuddy, accts)
 	for _, a := range accts {
 		if a.ID != "" {
@@ -487,6 +491,10 @@ func (p *Panel) handleImportLocalTrae(w http.ResponseWriter, r *http.Request) {
 		}
 		writeErr(w, 400, "本机 Trae 数据目录："+dir+"；已找到 storage.json 但解密失败时，多为 Trae 版本更新了加密表，请反馈日志（data\\logs）")
 		return
+	}
+	// 手动导入 = 明确意图，先清墓碑再导入
+	for _, a := range accts {
+		p.store.ClearDeleted(store.PTrae, a.UID)
 	}
 	added := localimport.AddAllUnique(p.store, store.PTrae, accts)
 	for _, a := range accts {

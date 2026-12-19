@@ -122,17 +122,27 @@ type Store struct {
 	mu       sync.RWMutex
 	path     string
 	accounts []*Account
+	deleted  map[string]int64 // 删除墓碑 key=provider|uid → 删除时间：防启动自动导入复活（2026-12-19）
 }
+
+func deletedKey(provider, uid string) string { return provider + "|" + uid }
 
 func Load(dataDir string) (*Store, error) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{path: filepath.Join(dataDir, "accounts.json")}
+	s := &Store{
+		path:    filepath.Join(dataDir, "accounts.json"),
+		deleted: map[string]int64{},
+	}
 	if b, err := os.ReadFile(s.path); err == nil && len(b) > 0 {
 		if err := json.Unmarshal(b, &s.accounts); err != nil {
 			return nil, err
 		}
+	}
+	// 墓碑文件缺省/损坏都不阻塞启动（最坏情况 = 被删账号重启后被自动导入复活）
+	if b, err := os.ReadFile(filepath.Join(dataDir, "deleted.json")); err == nil && len(b) > 0 {
+		_ = json.Unmarshal(b, &s.deleted)
 	}
 	return s, nil
 }
@@ -140,6 +150,10 @@ func Load(dataDir string) (*Store, error) {
 func (s *Store) Save() error {
 	s.mu.RLock()
 	data, err := json.MarshalIndent(s.accounts, "", "  ")
+	var del []byte
+	if s.deleted != nil {
+		del, _ = json.MarshalIndent(s.deleted, "", "  ")
+	}
 	s.mu.RUnlock()
 	if err != nil {
 		return err
@@ -148,7 +162,18 @@ func (s *Store) Save() error {
 	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	if err := os.Rename(tmp, s.path); err != nil {
+		return err
+	}
+	// 墓碑随每次落盘一起持久化（deleted.json）
+	if del != nil {
+		dpath := filepath.Join(filepath.Dir(s.path), "deleted.json")
+		dtmp := dpath + ".tmp"
+		if os.WriteFile(dtmp, append(del, '\n'), 0o600) == nil {
+			_ = os.Rename(dtmp, dpath)
+		}
+	}
+	return nil
 }
 
 func (s *Store) All() []*Account {
@@ -182,6 +207,8 @@ func (s *Store) Get(id string) *Account {
 
 // Upsert 按 ID 插入或替换并落盘。
 func (s *Store) Upsert(a *Account) error {
+	// 带 UID 的显式添加/更新 = 用户明确意图，自动清除该账号的删除墓碑
+	s.ClearDeleted(a.Provider, a.UID)
 	s.mu.Lock()
 	replaced := false
 	for i, e := range s.accounts {
@@ -202,12 +229,46 @@ func (s *Store) Delete(id string) error {
 	s.mu.Lock()
 	for i, e := range s.accounts {
 		if e.ID == id {
+			// 留墓碑：本机客户端的登录凭据还在，重启自动导入会按 uid 复活已删账号
+			if e.UID != "" {
+				if s.deleted == nil {
+					s.deleted = map[string]int64{}
+				}
+				s.deleted[deletedKey(e.Provider, e.UID)] = time.Now().Unix()
+			}
 			s.accounts = append(s.accounts[:i], s.accounts[i+1:]...)
 			break
 		}
 	}
 	s.mu.Unlock()
 	return s.Save()
+}
+
+// IsDeleted 该 provider+uid 的账号是否被用户删除过（墓碑），启动自动导入据此跳过。
+func (s *Store) IsDeleted(provider, uid string) bool {
+	if uid == "" {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.deleted[deletedKey(provider, uid)]
+	return ok
+}
+
+// ClearDeleted 清除墓碑（手动重新导入/添加同一账号视为用户的明确意图）。
+func (s *Store) ClearDeleted(provider, uid string) {
+	if uid == "" {
+		return
+	}
+	s.mu.Lock()
+	k := deletedKey(provider, uid)
+	if _, ok := s.deleted[k]; !ok {
+		s.mu.Unlock()
+		return
+	}
+	delete(s.deleted, k)
+	s.mu.Unlock()
+	_ = s.Save()
 }
 
 // Mutate 原地修改账号（拷贝-写回-落盘）。

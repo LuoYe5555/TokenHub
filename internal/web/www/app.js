@@ -201,39 +201,41 @@ const I18N = {
     set_listen_host: '监听地址', set_listen_host_d: '127.0.0.1 仅本机可用；0.0.0.0 允许局域网（需重启）',
     set_listen_port: '端口', set_api_key: 'API Key', set_regen_key: '重新生成',
     set_default_provider: '默认提供商', set_auto_checkin: '每日自动签到',
-    set_auto_checkin_d: 'WorkBuddy 国内版每日签到、Trae 每日签到（每天 200 积分）',
-    set_wb_keepalive: 'WorkBuddy 国际版保活', set_wb_keepalive_d: '国际版无签到接口，每天用一条极小对话保持活跃',
-    set_zcode_claim: 'ZCode 活动自动领取', set_zcode_claim_d: '轮询可领取活动套餐并自动领取（免费额度每日自动发放，无需领取）',
+    set_auto_checkin_d: '自动完成 WorkBuddy 国内版与 Trae 的每日签到（+200 积分/天）',
+    set_wb_keepalive: 'WorkBuddy 国际版保活', set_wb_keepalive_d: '国际版没有签到接口，每天一条极小对话保持活跃',
+    set_zcode_claim: 'ZCode 活动自动领取', set_zcode_claim_d: '自动轮询并领取 ZCode 可领的活动套餐',
     set_zcode_interval: 'ZCode 领取轮询周期（分钟）',
     set_zcode_shape: 'ZCode 请求形状注入', set_zcode_shape_d: 'overwrite=整体替换 system（实测最稳）；prepend=前置注入；off=关闭',
-    set_clean_history: '网页无痕模式（千问 / DeepSeek）', set_clean_history_d: '对话结束后自动删除上游网页会话，API 调用不会在网页版历史列表里堆积记录；关闭后记录照常保留',
-    set_ds_keep: 'DeepSeek 令牌保活', set_ds_keep_d: '后台挂一个隐藏浏览器常驻 DeepSeek 页面，网页端轮换令牌时自动同步到账号，基本无需重新导入；占用少量内存，关闭后令牌轮换需手动处理',
+    set_clean_history: '网页无痕模式（千问 / DeepSeek）', set_clean_history_d: '对话结束后自动删除上游网页会话，不在网页版历史里留记录',
+    set_ds_keep: 'DeepSeek 令牌保活', set_ds_keep_d: '后台隐藏浏览器常驻 DeepSeek，令牌轮换自动同步，基本无需重新导入；占少量内存',
     set_quota_refresh: '额度定时刷新（秒，可填 0.5，0=关闭）',
-    set_opt_compact: 'Token 优化：JSON 紧凑化', set_opt_compact_d: '压平请求里 pretty-print 的 JSON（工具结果/工具参数），只删语法空白、信息零丢失，省输入 token',
-    set_opt_dedup: 'Token 优化：重复内容折叠', set_opt_dedup_d: '同一次对话里完全相同的大段内容（重复读文件/重复命令输出）只保留最新一份，旧的出现折叠成一行标记；完整内容仍在上下文，不影响效果',
-    set_opt_neardup: 'Token 优化：近重复折叠（深度）', set_opt_neardup_d: '同一工具前后调用结果 ≥90% 行相同时只留最新一份（如改一行后重读文件、换参数重读同一份大文件），旧的折叠成标记；比"重复内容折叠"多救回一倍以上 token，模型以最新结果为准',
-    set_accel: '网络加速（本地加速器）', set_accel_d: 'PAC 选择性加速：仅 WorkBuddy 国际站、GitHub 等名单域名走本地加速代理（DNS 优选 + 多 IP 连接竞速，只中继不解密不装证书），国内网站与内网全部直连不受影响。已兼容其他加速器：开启前自动备份你的代理/PAC 设置（Watt Toolkit、Clash 等）并串联保留，关闭时一键还原',
-    set_oc_proxies: 'OpenCode 出口代理池', set_oc_proxies_d: '每行一个代理（http/https/socks5）。免费额度按出口 IP 记账：配置多个出口后请求轮换使用分散配额，某出口撞 429/配额自动冷却（尊重 Retry-After，无则 30 分钟）并切换下一个。留空 = 系统代理/直连。保存后立即生效。',
-    set_pj: '破甲', set_pj_d: '默认开启，对所有提供商生效。前置段策略写进 system 长期生效，模板类套在最后一轮用户消息上；选「自动」时按模型探测并记住可用策略。注入超预算自动降档，非流式拒答自动换策略重试一次。效果因模型和上游而异。',
+    set_opt_compact: 'Token 优化：JSON 紧凑化', set_opt_compact_d: '压平请求里 JSON 的空白字符，零信息丢失，省输入 token',
+    set_opt_dedup: 'Token 优化：重复内容折叠', set_opt_dedup_d: '同一对话里完全相同的大段内容只留最新一份，旧的折叠成一行标记',
+    set_opt_neardup: 'Token 优化：近重复折叠（深度）', set_opt_neardup_d: '同一工具前后结果 ≥90% 相同时只留最新一份，比重复折叠省得更多；模型以最新结果为准',
+    set_accel: '网络加速（本地加速器）', set_accel_d: '名单域名（WorkBuddy 国际站、GitHub 等）走本地代理加速，其余直连；自动备份并串联 Watt/Clash 等原有代理。ChatGPT 直连：开启加速 + 安装下方 DoH 证书后，浏览器「安全 DNS」填 https://127.0.0.1:18688/dns-query（邮箱登录可用，Google 登录不行）',
+    set_accel_cert: 'DoH 证书（本地安全 DNS）', set_accel_cert_d: '一键把本地证书装入 Windows（弹窗点「是」）。装好后浏览器「安全 DNS」填 https://127.0.0.1:18688/dns-query，可修复「安全 DNS 指定源失效时全部网站打不开」的问题；关闭加速时请把浏览器安全 DNS 改回默认', set_accel_cert_btn: '一键安装',
+    accel_cert_ok: '证书已安装。Edge「安全 DNS」可填 https://127.0.0.1:18688/dns-query',
+    set_oc_proxies: 'OpenCode 出口代理池', set_oc_proxies_d: '每行一个代理，请求轮换使用，分散免费额度；某出口撞 429 自动冷却并切换下一个。留空=系统代理/直连，保存即生效',
+    set_pj: '破甲', set_pj_d: '默认开启。前置段写进 system 长期生效，模板套在最后一轮用户消息；「自动」按模型探测并记住可用策略。效果因模型而异',
     set_pj_on: '启用破甲', set_pj_strategy: '破甲策略', set_pj_scope: '生效范围',
     set_pj_scope_all: '所有提供商（默认）', set_pj_scope_ollama: '仅本机 Ollama（旧行为）',
-    set_pj_lean: '精简档（省 token）', set_pj_lean_d: '前置段注入精简版（成本约 1/3）；注入总字符超过预算时也会自动降到这一档。精简版覆盖同样的行为约束，细节略少。',
-    set_pj_budget: '注入预算（字符）', set_pj_budget_d: '前置段+模板的总字符上限，超出自动降档；0 恢复默认 6000。',
-    set_pj_compact: '重复段折叠', set_pj_compact_d: '客户端回传的历史里出现重复破甲段时折叠成短标记，只留开头一份（默认开）。',
+    set_pj_lean: '精简档（省 token）', set_pj_lean_d: '注入精简版前置段（约 1/3 成本），超预算也会自动降到这一档',
+    set_pj_budget: '注入预算（字符）', set_pj_budget_d: '前置段+模板的总字符上限，超出自动降档；0=默认 6000',
+    set_pj_compact: '重复段折叠', set_pj_compact_d: '历史里重复的破甲段折叠成短标记，只留一份（默认开）',
     set_pj_reset: '清空自动记忆', set_pj_reset_ok: '自动记忆已清空，下次请求会重新探测',
     set_pj_status: '当前状态', set_pj_st_on: '已启用', set_pj_st_off: '已关闭', set_pj_st_noop: '已开启但策略为 off，实际不注入',
     set_pj_st_models: '自动记忆', set_pj_st_none: '暂无记录',
     pj_auto_model: '模型', pj_auto_strategy: '记忆策略', pj_auto_ops: '操作', pj_auto_del: '清除',
     pj_auto_del_ok: '已清除 {m} 的自动记忆，下次请求将重新探测', pj_auto_del_fail: '清除失败',
-    set_reqdump: '请求快照（诊断）', set_reqdump_d: '开启后把客户端发来的原始请求落盘到 data/reqdump（只留最近 8 份），日志会打印每次请求的工具数量与名称。用于诊断「模型说找不到工具」这类客户端侧问题，日常使用保持关闭',
-    set_auto_update: '自动更新', set_auto_update_d: '每 6 小时检查 GitHub 最新 release，发现新版本自动下载替换并重启（构建版本号一致则跳过）',
+    set_reqdump: '请求快照（诊断）', set_reqdump_d: '把客户端原始请求落盘到 data/reqdump（留最近 8 份），用于诊断「模型说找不到工具」，日常关闭',
+    set_auto_update: '自动更新', set_auto_update_d: '每 6 小时检查 GitHub release，有新版本自动下载替换并重启',
     upd_check: '检查更新', upd_checking: '检查中…', upd_cur: '当前版本', upd_latest: '最新', upd_state_up_to_date: '已是最新', upd_state_updated: '已下载更新，即将重启', upd_state_failed: '失败', upd_state_pending_restart: '待重启生效', upd_none: '尚未检查',
-    set_pj_d: '默认开启，对所有提供商生效。前置段策略写进 system 长期生效，模板类套在最后一轮用户消息上；选「自动」时按模型探测并记住可用策略。注入超预算自动降档，非流式拒答自动换策略重试一次。效果因模型和上游而异。',
+    set_pj_d: '默认开启。前置段写进 system 长期生效，模板套在最后一轮用户消息；「自动」按模型探测并记住可用策略。效果因模型而异',
     set_pj_off: '关闭',
     set_pj_auto: '自动（按模型探测模板）',
     us_saved: 'Token 优化已节省', us_saved_tip: '{n}的网关层优化（JSON 紧凑化+重复折叠）累计节省的输入估算',
     set_trae_switch: 'Trae 积分耗尽自动换号',
-    set_trae_switch_d: '需开启额度定时刷新。刷新时发现某 Trae 账号积分耗尽，自动切换到其他账号（无需等请求报错）；积分恢复后自动回归',
+    set_trae_switch_d: '需开启额度定时刷新。积分耗尽的账号自动切走，恢复后自动切回',
     set_refresh_skew: 'token 提前刷新（分钟）',
     set_expose_prefix: '模型列表附带 provider:model 变体',
     set_refresh_skew: 'token 提前刷新（分钟）',
@@ -450,38 +452,40 @@ const I18N = {
     set_default_provider: 'Default provider', set_auto_checkin: 'Daily auto check-in',
     set_auto_checkin_d: 'WorkBuddy CN daily check-in and Trae daily check-in (+200 credits/day)',
     set_wb_keepalive: 'WorkBuddy intl keep-alive', set_wb_keepalive_d: 'Intl has no check-in API; keep active with one tiny chat per day',
-    set_zcode_claim: 'ZCode campaign auto-claim', set_zcode_claim_d: 'Poll claimable campaign plans and claim automatically (daily free quota is granted automatically)',
+    set_zcode_claim: 'ZCode campaign auto-claim', set_zcode_claim_d: 'Poll and claim ZCode campaign plans automatically',
     set_zcode_interval: 'ZCode claim poll interval (minutes)',
     set_zcode_shape: 'ZCode request-shape injection', set_zcode_shape_d: 'overwrite=replace system with client shape (most reliable); prepend=prepend; off=disable',
-    set_clean_history: 'Web incognito (Qwen / DeepSeek)', set_clean_history_d: 'Auto-delete the upstream web session after each API call so calls never pile up in the web-side history; turn off to keep records',
-    set_ds_keep: 'DeepSeek token keep-alive', set_ds_keep_d: 'Run a hidden browser on the DeepSeek page and sync the latest web-side token into the account automatically; rarely need manual re-import. Uses a little memory; turning it off means manual handling on token rotation',
+    set_clean_history: 'Web incognito (Qwen / DeepSeek)', set_clean_history_d: 'Auto-delete the upstream web session after each API call; nothing piles up in web history',
+    set_ds_keep: 'DeepSeek token keep-alive', set_ds_keep_d: 'A hidden browser keeps a DeepSeek page open and syncs rotated tokens automatically; uses a little memory',
     set_quota_refresh: 'Quota auto refresh (seconds, 0.5 allowed, 0=off)',
-    set_opt_compact: 'Token saver: compact JSON', set_opt_compact_d: 'Minify pretty-printed JSON in tool results/arguments; syntax whitespace only, zero information loss',
-    set_opt_dedup: 'Token saver: fold duplicates', set_opt_dedup_d: 'Byte-identical large content repeated in one conversation (re-read files, repeated command output) keeps only the latest copy; earlier ones become a one-line marker. Full content stays in context',
-    set_opt_neardup: 'Token saver: near-duplicate folding (deep)', set_opt_neardup_d: 'When consecutive results of the same tool share ≥90% identical lines (e.g. re-reading a file after a one-line edit), older copies are folded into a marker; recovers far more tokens than exact-duplicate folding. The model uses the newest result',
-    set_accel: 'Network accelerator (local)', set_accel_d: 'Selective PAC acceleration: only listed domains (WorkBuddy international, GitHub, etc.) go through the local accelerator proxy (DNS optimization + racing TCP connections, relay only, no decryption/certificates); domestic sites and intranet stay direct and untouched. Compatible with other accelerators: your existing proxy/PAC settings (Watt Toolkit, Clash, etc.) are backed up and chained, restored on turn-off',
-    set_oc_proxies: 'OpenCode egress proxy pool', set_oc_proxies_d: 'One proxy per line (http/https/socks5). Free-tier quota is tracked per egress IP: with several exits configured, requests rotate across them to spread quota; an exit hitting 429/quota cools down (Retry-After honored, else 30 minutes) and traffic moves to the next. Empty = system proxy / direct. Takes effect immediately after saving.',
+    set_opt_compact: 'Token saver: compact JSON', set_opt_compact_d: 'Minify JSON whitespace in requests; zero information loss, saves input tokens',
+    set_opt_dedup: 'Token saver: fold duplicates', set_opt_dedup_d: 'Identical large content repeated in one conversation keeps only the newest copy; older ones fold into a one-line marker',
+    set_opt_neardup: 'Token saver: near-duplicate folding (deep)', set_opt_neardup_d: 'Same-tool results ≥90% identical keep only the newest copy; saves more than exact folding. The model uses the newest result',
+    set_accel: 'Network accelerator (local)', set_accel_d: 'Listed domains (WorkBuddy intl, GitHub, etc.) go through the local proxy; everything else stays direct. Existing proxies (Watt/Clash) are backed up and chained. ChatGPT direct: with acceleration on and the DoH certificate below installed, set browser Secure DNS to https://127.0.0.1:18688/dns-query (email login works, Google login does not)',
+    set_accel_cert: 'DoH certificate (for ChatGPT direct)', set_accel_cert_d: 'Edge/Chrome Secure DNS only accepts https URLs: click to install the local certificate (confirm the Windows dialog), then set browser Secure DNS to https://127.0.0.1:18688/dns-query', set_accel_cert_btn: 'Install',
+    accel_cert_ok: 'Certificate installed. Set Edge Secure DNS to https://127.0.0.1:18688/dns-query',
+    set_oc_proxies: 'OpenCode egress proxy pool', set_oc_proxies_d: 'One proxy per line; requests rotate across exits to spread free-tier quota, and an exit hitting 429 cools down and traffic moves on. Empty = system proxy/direct; takes effect immediately',
 
     set_pj: 'Armor-piercing (prompt injection)',
-    set_pj_d: 'On by default, applies to all providers. Front strategies are written into the system prompt (long-lived); template strategies wrap the last user message. "Auto" probes each model and remembers what works. Over-budget injections degrade automatically; refused non-stream replies retry once with a different strategy. Results vary by model and upstream.',
+    set_pj_d: 'On by default. Fronts go into the system prompt (long-lived); templates wrap the last user message. "Auto" probes each model and remembers what works. Results vary by model.',
     set_pj_on: 'Enable armor-piercing', set_pj_strategy: 'Strategy', set_pj_scope: 'Scope',
     set_pj_scope_all: 'All providers (default)', set_pj_scope_ollama: 'Local Ollama only (legacy)',
-    set_pj_lean: 'Lean mode (save tokens)', set_pj_lean_d: 'Fronts inject their lean variant (≈1/3 cost); over-budget injections also degrade to this tier automatically. Same behavioral constraints, fewer details.',
-    set_pj_budget: 'Injection budget (chars)', set_pj_budget_d: 'Total character cap for front+template; over-budget injections degrade tier by tier. 0 restores the default 6000.',
-    set_pj_compact: 'Fold duplicate fronts', set_pj_compact_d: 'Fold repeated armor segments in client-returned history into a short marker, keeping only the first copy (default on).',
+    set_pj_lean: 'Lean mode (save tokens)', set_pj_lean_d: 'Inject lean fronts (≈1/3 cost); over-budget injections also degrade to this tier.',
+    set_pj_budget: 'Injection budget (chars)', set_pj_budget_d: 'Total character cap for front+template; auto-degrades when over. 0 = default 6000.',
+    set_pj_compact: 'Fold duplicate fronts', set_pj_compact_d: 'Fold repeated armor segments in history into one marker (default on).',
     set_pj_reset: 'Clear auto memory', set_pj_reset_ok: 'Auto memory cleared; the next request will re-probe',
     set_pj_status: 'Status', set_pj_st_on: 'Enabled', set_pj_st_off: 'Disabled', set_pj_st_noop: 'Enabled but strategy is off — nothing is injected',
     set_pj_st_models: 'Auto memory', set_pj_st_none: 'No records yet',
     pj_auto_model: 'Model', pj_auto_strategy: 'Remembered strategy', pj_auto_ops: 'Actions', pj_auto_del: 'Clear',
     pj_auto_del_ok: 'Auto memory for {m} cleared; the next request will re-probe', pj_auto_del_fail: 'Clear failed',
-    set_reqdump: 'Request snapshot (diagnostics)', set_reqdump_d: "When enabled, raw client requests are saved to data/reqdump (last 8 kept) and the log prints each request's tool count and names. For diagnosing client-side issues like \"model says it can't find tools\". Keep off for daily use",
-    set_auto_update: 'Auto update', set_auto_update_d: 'Checks GitHub latest release every 6 hours; downloads, swaps and restarts automatically when a new build is found (skipped if build commit matches)',
+    set_reqdump: 'Request snapshot (diagnostics)', set_reqdump_d: "Save raw client requests to data/reqdump (last 8 kept) to diagnose \"model can't find tools\"; keep off for daily use",
+    set_auto_update: 'Auto update', set_auto_update_d: 'Checks GitHub releases every 6 hours; auto-downloads, swaps and restarts on a new build',
     upd_check: 'Check now', upd_checking: 'Checking…', upd_cur: 'Current', upd_latest: 'Latest', upd_state_up_to_date: 'Up to date', upd_state_updated: 'Updated, restarting', upd_state_failed: 'Failed', upd_state_pending_restart: 'Restart to apply', upd_none: 'Not checked yet',
     set_pj_off: 'Off',
     us_saved: 'Saved by token optimization', us_saved_tip: 'Estimated input tokens saved by gateway optimization (JSON compaction + duplicate folding), {n}',
 
     set_trae_switch: 'Auto-switch when Trae credits exhausted',
-    set_trae_switch_d: 'Requires quota auto refresh. When a Trae account runs out of credits, it is switched out automatically (no need to wait for a failed request); it returns once credits recover',
+    set_trae_switch_d: 'Requires quota refresh. Drained Trae accounts are switched out automatically and return once credits recover',
     set_refresh_skew: 'Refresh token skew (minutes)',
     set_expose_prefix: 'Expose provider:model variants in model list',
     set_refresh_skew: 'Refresh token skew (minutes)',
@@ -2039,6 +2043,7 @@ function renderSettings() {
     settingRow(t('set_opt_dedup'), t('set_opt_dedup_d'), `<label class="switch"><input type="checkbox" id="sOptDedup" ${(c.optDedup !== false) ? 'checked' : ''}><i></i></label>`),
     settingRow(t('set_opt_neardup'), t('set_opt_neardup_d'), `<label class="switch"><input type="checkbox" id="sOptNearDup" ${(c.optNearDup !== false) ? 'checked' : ''}><i></i></label>`),
     settingRow(t('set_accel'), t('set_accel_d'), `<label class="switch"><input type="checkbox" id="sAccel" ${c.accel ? 'checked' : ''}><i></i></label>`),
+    settingRow(`${t('set_accel_cert')} <span class="badge" id="accelCertState"></span>`, t('set_accel_cert_d'), `<button class="sm" id="btnAccelCert">${t('set_accel_cert_btn')}</button>`),
     settingRow(t('set_oc_proxies'), t('set_oc_proxies_d'), `<textarea id="sOCProxies" rows="3" style="width:100%;font-family:var(--mono);font-size:12px">${esc((c.ocProxies || []).join('\n'))}</textarea>`, 'wide'),
     settingRow(t('set_auto_update'), t('set_auto_update_d'), `<label class="switch"><input type="checkbox" id="sAutoUpdate" ${c.autoUpdate ? 'checked' : ''}><i></i></label>`),
     settingRow(`${t('upd_cur')} <span class="badge" style="font-family:var(--mono)" id="updVer"></span>`, `<span id="updStat">${t('upd_none')}</span>`, `<button class="sm" id="btnUpdateCheck">${t('upd_check')}</button>`),
@@ -2056,8 +2061,16 @@ function renderSettings() {
     crypto.getRandomValues(bytes);
     $('#sKey').value = 'sk-th-' + Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
   });
+  $('#btnAccelCert').addEventListener('click', async () => {
+    try {
+      await post('/api/panel/accel/cert', {});
+      toast(t('accel_cert_ok'));
+      loadAccelCertState(true);
+    } catch (e) { toast(e.message, true); }
+  });
   loadUpdateStatus(false);
   loadPJStatus();
+  loadAccelCertState(false);
 }
 
 // 破甲策略下拉：前置段优先（长期生效），再是模板，最后是「前置段+模板」组合与 auto。
@@ -2077,6 +2090,15 @@ function pjOptions(cur) {
 }
 
 // 破甲当前状态：开关 / 策略 / 哪些提供商会被注入 / auto 已记忆的模型
+async function loadAccelCertState(refresh) {
+  const el = $('#accelCertState');
+  if (!el) return;
+  try {
+    const d = await api('/api/panel/accel' + (refresh ? '?r=1' : ''));
+    el.textContent = d.certInstalled ? '✓' : '';
+  } catch (e) { el.textContent = ''; }
+}
+
 async function loadPJStatus() {
   const el = $('#pjStat');
   if (!el) return;

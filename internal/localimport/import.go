@@ -25,6 +25,8 @@ func genRandomDeviceID() string {
 }
 
 // AddAllUnique 把本机读到的账号并入仓库（按 provider+uid 去重），返回新增数。
+// 用户删除过的账号（墓碑）不再自动导入，避免"删了又复活"；
+// 手动导入前应先 ClearDeleted（见 web 层），显式导入不受影响。
 func AddAllUnique(st *store.Store, provider string, accounts []*store.Account) int {
 	existing := map[string]bool{}
 	for _, a := range st.ByProvider(provider) {
@@ -35,6 +37,10 @@ func AddAllUnique(st *store.Store, provider string, accounts []*store.Account) i
 	added := 0
 	for _, a := range accounts {
 		if a.UID == "" || existing[a.UID] {
+			continue
+		}
+		if st.IsDeleted(provider, a.UID) {
+			logx.Infof("import", "跳过已删除账号（墓碑）: %s", a.DisplayedName())
 			continue
 		}
 		a.Provider = provider

@@ -180,6 +180,7 @@ func (p *Panel) Register(mux *http.ServeMux) {
 	api("POST /api/panel/config", p.handleSaveConfig)
 	api("GET /api/panel/accel", p.handleAccelStatus)
 	api("POST /api/panel/accel", p.handleAccelToggle)
+	api("POST /api/panel/accel/cert", p.handleAccelCertInstall)
 	api("GET /api/panel/pj/status", p.handlePJStatus)
 	api("POST /api/panel/pj/reset", p.handlePJReset)
 	api("POST /api/panel/pj/auto/delete", p.handlePJAutoDelete)
@@ -884,6 +885,19 @@ func (p *Panel) handleAccelToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true, "status": p.accel.Status()})
+}
+
+// handleAccelCertInstall 一键安装本地 DoH 证书（Windows 会弹确认框，用户点「是」）。
+func (p *Panel) handleAccelCertInstall(w http.ResponseWriter, r *http.Request) {
+	if p.accel == nil {
+		writeErr(w, 503, "加速模块不可用")
+		return
+	}
+	if err := p.accel.InstallDoHCert(); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
 }
 
 // ── 账号 CRUD ──

@@ -10,6 +10,10 @@
 //  3. 结果缓存 10 分钟；缓存 IP 连不上自动失效重选。
 //  4. 一键系统代理 —— 开启时备份注册表里原有代理设置（含 PAC），
 //     关闭/退出时还原；与 Clash 等代理软件互斥（开启前会覆盖系统代理）。
+//  5. 本地 DoH + ECH 出境通道（见 doh.go）—— chatgpt.com 等被 SNI 阻断
+//     的站点，浏览器"安全 DNS"指向本服务的 /dns-query 即可直连官网：
+//     本服务下发真实 IP + 全局 ECH 公钥，浏览器发加密 ClientHello，
+//     明文 SNI 不再暴露，GFW 放行（不装证书、不解密，端到端 TLS）。
 //
 // 边界：只监听 127.0.0.1，只做中继与选路，不缓存内容、不改写报文、
 // 不安装任何证书。
@@ -17,6 +21,7 @@ package accel
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io"
@@ -102,20 +107,30 @@ func fetchPAC(rawurl string) string {
 	return string(b)
 }
 
-// Manager 网络加速管理器：本地代理 + 系统代理开关。
+// Manager 网络加速管理器：本地代理 + 系统代理开关 + 本地 DoH（ECH 通道）。
 type Manager struct {
 	cfg *config.Config
 
 	mu       sync.Mutex
 	ln       net.Listener
 	srv      *http.Server
+	lnTLS    net.Listener // 本地 DoH 的 HTTPS 监听（Edge 只认 https 模板）
+	srvTLS   *http.Server
 	running  bool
 	sysProxy bool         // 系统代理当前是否由我们接管（sysproxy_*.go 维护）
 	backup   *proxyBackup // 开启前的用户原代理设置（PAC 串联要用）
 
 	cache sync.Map // 域名(小写) -> *cacheEntry
 
-	fwd *http.Transport // 明文 HTTP 转发用（HTTPS 走 CONNECT 隧道）
+	certMu     sync.Mutex // 保护证书安装状态缓存
+	certCached bool
+	certExp    time.Time
+
+	echMu  sync.Mutex      // 保护 echCfg/echExp
+	echCfg []byte          // 全局 ECH 公钥（取自帮手域名 HTTPS 记录）
+	echExp time.Time       // 公钥缓存到期
+	echOK  sync.Map        // 域名 -> *probeState（单域名 ECH 可用性）
+	fwd    *http.Transport // 明文 HTTP 转发用（HTTPS 走 CONNECT 隧道）
 }
 
 // New 创建管理器（cfg 用于 DataDir 备份路径与开关持久化）。
@@ -143,6 +158,24 @@ func (m *Manager) Start() error {
 	}
 	m.ln = ln
 	m.srv = &http.Server{Handler: m, ReadHeaderTimeout: 15 * time.Second}
+	// HTTPS DoH：Edge「安全 DNS」自定义模板只认 https，本地证书随加速启停
+	cer, err := m.ensureDoHCert()
+	if err == nil {
+		if l2, e2 := net.Listen("tcp", DoHTLSAddr); e2 == nil {
+			m.lnTLS = tls.NewListener(l2, &tls.Config{
+				Certificates: []tls.Certificate{cer},
+				NextProtos:   []string{"h2", "http/1.1"},
+				MinVersion:   tls.VersionTLS12,
+			})
+			m.srvTLS = &http.Server{Handler: m, ReadHeaderTimeout: 15 * time.Second}
+			go func() { _ = m.srvTLS.Serve(m.lnTLS) }()
+			logx.Infof("accel", "本地 DoH HTTPS 已启动: %s", DoHTLSURL)
+		} else {
+			logx.Warnf("accel", "DoH HTTPS 监听失败（%v），仅 HTTP 可用", e2)
+		}
+	} else {
+		logx.Warnf("accel", "DoH 证书生成失败（%v），HTTPS DoH 不可用", err)
+	}
 	m.running = true
 	go func() {
 		if err := m.srv.Serve(ln); err != nil && err != http.ErrServerClosed {
@@ -150,6 +183,18 @@ func (m *Manager) Start() error {
 			m.mu.Lock()
 			m.running = false
 			m.mu.Unlock()
+		}
+	}()
+	// ECH 域名预热：启动即验证 + 半周期刷新，保证 DoH 查询秒回
+	go func() {
+		m.prewarmECH()
+		t := time.NewTicker(echProbeTTL / 2)
+		defer t.Stop()
+		for range t.C {
+			if !m.Running() {
+				return
+			}
+			m.prewarmECH()
 		}
 	}()
 	logx.Infof("accel", "网络加速代理已启动: http://%s", ListenAddr)
@@ -170,6 +215,12 @@ func (m *Manager) Stop() {
 	if m.ln != nil {
 		_ = m.ln.Close()
 	}
+	if m.srvTLS != nil {
+		_ = m.srvTLS.Close()
+	}
+	if m.lnTLS != nil {
+		_ = m.lnTLS.Close()
+	}
 	logx.Infof("accel", "网络加速代理已停止")
 }
 
@@ -184,12 +235,20 @@ func (m *Manager) Running() bool {
 func (m *Manager) Status() map[string]any {
 	n := 0
 	m.cache.Range(func(_, _ any) bool { n++; return true })
+	echReady := false
+	if m.getECHConfig() != nil {
+		echReady = true
+	}
 	return map[string]any{
-		"running":  m.Running(),
-		"sysProxy": m.SystemProxyOn(),
-		"addr":     ListenAddr,
-		"cached":   n,
-		"domains":  len(accelDomains),
+		"running":       m.Running(),
+		"sysProxy":      m.SystemProxyOn(),
+		"addr":          ListenAddr,
+		"cached":        n,
+		"domains":       len(accelDomains),
+		"doh":           DoHURL,
+		"dohTLS":        DoHTLSURL,
+		"certInstalled": m.DoHCertInstalled(),
+		"ech":           echReady,
 	}
 }
 
@@ -201,6 +260,11 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/x-ns-proxy-auto-config")
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = io.WriteString(w, m.pacScript())
+		return
+	}
+	// 本地 DoH（浏览器"安全 DNS"指向这里，chatgpt 等 ECH 域名靠它出境）
+	if r.URL.Host == "" && (r.URL.Path == dnsQueryPath || r.URL.Path == dnsQueryPath+"/") {
+		m.handleDNS(w, r)
 		return
 	}
 	if r.Method == http.MethodConnect {
