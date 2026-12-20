@@ -374,6 +374,8 @@ func (g *Gateway) applyPJModelOpts(provName string, model string, rawModel strin
 	// 清洗层先于策略分发：固定策略与 auto 探测/记忆策略都在干净的底稿上注入
 	body = g.pjPurgeClean(provName, body)
 	strategy := g.cfg.PJMode
+	// 按模型族自适应：GPT 系自动换 purge_gpt（Fixture/Form 增量），非 GPT 换回通用档
+	strategy = pj.AdaptStrategy(strategy, model)
 	if strategy == "auto" {
 		key := rawModel
 		if key == "" {
@@ -599,7 +601,7 @@ func (g *Gateway) openaiChat(w http.ResponseWriter, r *http.Request) {
 		if txt := openaiContentText(raw); g.shouldPJRetry(prov.Name(), txt) {
 			if stronger := pjNextStrategy(g.pjEffectiveStrategy(model)); stronger != "" {
 				logx.Infof("gateway", "破甲 failover：chat(%s) 回复被判拒答/空，换策略 %s 重试", model, stronger)
-				retryBody := pj.ApplyStrategy(stronger, g.pjPurgeClean(prov.Name(), prePJ))
+				retryBody := pj.ApplyStrategy(pj.AdaptStrategy(stronger, model), g.pjPurgeClean(prov.Name(), prePJ))
 				if toolsReq {
 					if out, changed := pj.StripTemplate(retryBody); changed {
 						retryBody = out
@@ -1022,7 +1024,7 @@ func (g *Gateway) anthropicMessages(w http.ResponseWriter, r *http.Request) {
 		if txt := anthropicRespText(raw); g.shouldPJRetry(prov.Name(), txt) {
 			if stronger := pjNextStrategy(g.pjEffectiveStrategy(model)); stronger != "" {
 				logx.Infof("gateway", "破甲 failover：messages(%s) 回复被判拒答/空，换策略 %s 重试", model, stronger)
-				retryBody := pj.ApplyStrategy(stronger, prePJ)
+				retryBody := pj.ApplyStrategy(pj.AdaptStrategy(stronger, model), prePJ)
 				if toolsReq {
 					if out, changed := pj.StripTemplate(retryBody); changed {
 						retryBody = out

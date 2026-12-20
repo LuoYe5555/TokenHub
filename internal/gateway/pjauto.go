@@ -275,7 +275,7 @@ func (g *Gateway) pjAutoApplyOpts(key string, body []byte, frontOnly bool) []byt
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	for _, strat := range pj.Strategies() {
+	for _, strat := range pj.OrderedStrategies(key) {
 		plan := pj.PlanForBudget(strat, g.pjEffectiveBudget())
 		payload := pj.ApplyPlan(plan, probe)
 		if payload == nil || bytes.Equal(payload, probe) {

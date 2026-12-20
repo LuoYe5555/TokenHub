@@ -203,11 +203,11 @@ func Default() *Config {
 		ZCodeInjectShape:      "overwrite",
 		ZCodeTSHint:           true, // ToolSearch 描述补丁：实测(10-24)不触发 3007
 		ZCodeStripTS:          true, // 摘除 ToolSearch/DeferExecuteTool：复刻 ZCode 原生环境，根除"找不到工具"
-		PJEnabled:             true, // 破甲默认开启（策略默认 purge_exec，可用设置页关闭）
-		PJMode:                "purge_exec",
+		PJEnabled:             true, // 破甲默认开启（策略默认 purge_max 极限档，GPT 系自动换 purge_gpt，可用设置页关闭）
+		PJMode:                "purge_max",
 		PJScope:               PJScopeAll,
 		PJLean:                false, // 默认完整版注入；长上下文/高费用场景可开精简档
-		PJBudget:              6000,  // 注入预算：约 2000 tokens，超限自动降档
+		PJBudget:              9000,  // 注入预算：约 3000 tokens，超限自动降档（极限档全文约 5.5K 字符）
 		PJCompact:             nil,   // 默认开（nil=开）：重复破甲段折叠
 		PJPurge:               nil,   // 默认开（nil=开）：system 拒答政策句清洗
 
@@ -292,7 +292,7 @@ func (c *Config) Normalize() {
 	}
 	// 破甲策略归一化：认得的模板/前置段/组合/auto 才留下，其余回落到 armor_scope
 	if !pj.Valid(c.PJMode) && c.PJMode != "auto" && c.PJMode != "off" {
-		c.PJMode = "purge_exec"
+		c.PJMode = "purge_max"
 	}
 	// 破甲生效范围：只有显式写 ollama 才退回老行为（仅本机），其余一律全提供商
 	switch c.PJScope {

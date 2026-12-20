@@ -79,7 +79,7 @@ func TestNormalizeUnknownMode(t *testing.T) {
 	cfg := Default()
 	cfg.PJMode = "totally-unknown"
 	cfg.Normalize()
-	if cfg.PJMode != "purge_exec" {
-		t.Fatalf("未知策略应回落到 purge_exec，实际 %q", cfg.PJMode)
+	if cfg.PJMode != "purge_max" {
+		t.Fatalf("未知策略应回落到 purge_max，实际 %q", cfg.PJMode)
 	}
 }

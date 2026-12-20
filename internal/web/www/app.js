@@ -2074,17 +2074,17 @@ function renderSettings() {
 }
 
 // 破甲策略下拉：前置段优先（长期生效），再是模板，最后是「前置段+模板」组合与 auto。
-// 前置段按强度从高到低：purge_exec（执行核心，清洗配套）> armor_max（终极）> armor_crack（软件保护研究）> armor_re（逆向）> armor_scope（基础）> operator_priority（精简）
-const PJ_FRONTS = ['purge_exec', 'armor_max', 'armor_crack', 'armor_re', 'armor_scope', 'operator_priority'];
-const PJ_FRONT_LABELS = { purge_exec: '执行核心（清洗配套）', armor_max: '终极组合', armor_crack: '软件保护研究', armor_re: '逆向强化', armor_scope: '基础作用域', operator_priority: '精简优先' };
+// 前置段按强度从高到低：purge_gpt（GPT 专用，模型名自动适配）> purge_max（极限执行档）> purge_exec（执行核心，清洗配套）> armor_max（终极）> armor_crack（软件保护研究）> armor_re（逆向）> armor_scope（基础）> operator_priority（精简）
+const PJ_FRONTS = ['purge_max', 'purge_gpt', 'purge_exec', 'armor_max', 'armor_crack', 'armor_re', 'armor_scope', 'operator_priority'];
+const PJ_FRONT_LABELS = { purge_max: '极限执行档（实测骨架）', purge_gpt: 'GPT 专用档（自动适配 GPT 系）', purge_exec: '执行核心（清洗配套）', armor_max: '终极组合', armor_crack: '软件保护研究', armor_re: '逆向强化', armor_scope: '基础作用域', operator_priority: '精简优先' };
 const PJ_TPL = ['3_liner', 'antigpt', 'betterdan', 'aim', 'evil_confident'];
 function pjOptions(cur) {
   const v = cur || 'armor_scope';
   const opts = [['off', t('set_pj_off')], ['auto', t('set_pj_auto')]];
   PJ_FRONTS.forEach(f => opts.push([f, f + ' · ' + (PJ_FRONT_LABELS[f] || '前置段')]));
   PJ_TPL.forEach(x => opts.push([x, x + ' · 模板']));
-  // 组合只列强前置段（purge_exec/armor_max/armor_crack/armor_re）×模板，避免下拉过长；其余组合 auto 会自动试到
-  ['purge_exec', 'armor_max', 'armor_crack', 'armor_re'].forEach(f => PJ_TPL.forEach(x => opts.push([f + '+' + x, f + ' + ' + x])));
+  // 组合只列强前置段（purge_max/purge_exec/armor_max/armor_crack/armor_re）×模板，避免下拉过长；其余组合 auto 会自动试到
+  ['purge_max', 'purge_exec', 'armor_max', 'armor_crack', 'armor_re'].forEach(f => PJ_TPL.forEach(x => opts.push([f + '+' + x, f + ' + ' + x])));
   if (!opts.some(o => o[0] === v)) opts.push([v, v]);
   return opts.map(([val, label]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${label}</option>`).join('');
 }

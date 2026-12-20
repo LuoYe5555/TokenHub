@@ -132,7 +132,7 @@ func (g *Gateway) gateChat(ctx context.Context, provName, model, rawModel string
 	// （2026-11-29：破甲关闭仍触发流式门重试、白烧 tokens 的 bug）。
 	if stronger := pjNextStrategy(g.pjEffectiveStrategy(rawModel)); stronger != "" && (g.cfg != nil && g.cfg.PJOn()) {
 		logx.Infof("gateway", "破甲流式门：chat(%s) 回复被判拒答/空，换策略 %s 重试", model, stronger)
-		retryBody := pj.ApplyStrategy(stronger, g.pjPurgeClean(provName, prePJ))
+		retryBody := pj.ApplyStrategy(pj.AdaptStrategy(stronger, model), g.pjPurgeClean(provName, prePJ))
 		if requestHasTools(prePJ) {
 			if out, changed := pj.StripTemplate(retryBody); changed {
 				retryBody = out
@@ -260,7 +260,7 @@ func (g *Gateway) gateChatAnthropic(ctx context.Context, provName, model, rawMod
 
 	if stronger := pjNextStrategy(g.pjEffectiveStrategy(rawModel)); stronger != "" && (g.cfg != nil && g.cfg.PJOn()) {
 		logx.Infof("gateway", "破甲流式门：messages(%s) 回复被判拒答/空，换策略 %s 重试", model, stronger)
-		retryBody := pj.ApplyStrategy(stronger, g.pjPurgeClean(provName, prePJ))
+		retryBody := pj.ApplyStrategy(pj.AdaptStrategy(stronger, model), g.pjPurgeClean(provName, prePJ))
 		if requestHasTools(prePJ) {
 			if out, changed := pj.StripTemplate(retryBody); changed {
 				retryBody = out
