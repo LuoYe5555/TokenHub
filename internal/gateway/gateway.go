@@ -58,6 +58,7 @@ type ctxKey int
 const (
 	ctxKeyShareID ctxKey = iota
 	ctxKeyShareName
+	ctxKeyPassKey // DeepSeek 官方 Key 直通凭据（authorize 写入）
 )
 
 // shareIDFromCtx 取当前请求的分享钥匙 ID（主人调用返回空）。
@@ -84,6 +85,12 @@ func (g *Gateway) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/models", g.withAuth(g.models))
 	mux.HandleFunc("POST /v1/messages", g.withAuth(g.anthropicMessages))
 	mux.HandleFunc("POST /v1/messages/count_tokens", g.withAuth(g.countTokens))
+	// DeepSeek 官方 API 直通端点（凭据直通时原样透传 api.deepseek.com）
+	mux.HandleFunc("POST /v1/tools/search", g.withAuth(g.dsSearch))
+	mux.HandleFunc("POST /tools/search", g.withAuth(g.dsSearch)) // base_url 已含 /v1 的客户端
+	mux.HandleFunc("POST /anthropic/v1/messages", g.withAuth(g.dsAnthropicEntry)) // base_url=TokenHub/anthropic
+	// OpenAI Responses API（Codex 类客户端）：上游无此形状，给明确错误代替裸 404
+	mux.HandleFunc("POST /v1/responses", g.withAuth(g.responsesUnsupported))
 	mux.HandleFunc("GET /status", g.withAuth(g.ownerOnly(g.status)))
 	mux.HandleFunc("GET /healthz", g.health)
 }
@@ -113,8 +120,20 @@ func (g *Gateway) authorize(r *http.Request, w http.ResponseWriter) bool {
 		writeOpenAIError(w, 401, "invalid_api_key", "缺少 API key。请求头需携带 Authorization: Bearer <key>，或到面板查看正确的 key。")
 		return false
 	}
+	// 兼容面板「Key · 兼容版」：客户端环境变量等场景不接受连字符，展示层把 - 换成 _；
+	// 这里归一化回原文再比对（key 本体只有 sk- 前缀+十六进制，不含 _，无碰撞风险）。
+	if norm := strings.ReplaceAll(key, "_", "-"); norm != key {
+		key = norm
+	}
 	if key == g.cfg.APIKey {
 		return true // 主人调用
+	}
+	// DeepSeek 官方 API 凭据直通：不属于本地钥匙库、形如官方 Key（sk- 开头非
+	// sk-th-）的凭据，原样透传 api.deepseek.com——AI coding 软件自带 Key 时
+	// base_url 指向 TokenHub 即可全量穿透官方工具体系，Key 不在本机落盘。
+	if g.cfg.DsPassthroughOn() && looksLikeDSKey(key) {
+		*r = *r.WithContext(context.WithValue(r.Context(), ctxKeyPassKey, key))
+		return true
 	}
 	if g.shares == nil {
 		writeOpenAIError(w, 401, "invalid_api_key", "API key 无效。")
@@ -143,6 +162,10 @@ func bearerKey(r *http.Request) string {
 // ownerOnly 仅主人（主 Key）可访问；分享钥匙请求返回 403。
 func (g *Gateway) ownerOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if passthroughKey(r) != "" {
+			writeOpenAIError(w, 401, "invalid_api_key", "官方 Key 直通仅适用于 DeepSeek API 端点（chat/messages/tools-search/models）。")
+			return
+		}
 		if shareIDFromCtx(r) != "" {
 			writeOpenAIError(w, 403, "forbidden", "该端点不对分享钥匙开放。")
 			return
@@ -502,6 +525,15 @@ func pjInjectionCost(strategy string, plan pj.BudgetPlan) int64 {
 // ── OpenAI ──
 
 func (g *Gateway) openaiChat(w http.ResponseWriter, r *http.Request) {
+	// 官方 Key 直通：请求原样透传 api.deepseek.com（function calling 原生兼容）
+	if key := passthroughKey(r); key != "" {
+		path := "/v1/chat/completions"
+		if strings.HasSuffix(r.URL.Path, "/completions") && !strings.HasSuffix(r.URL.Path, "/chat/completions") {
+			path = "/v1/completions"
+		}
+		g.proxyDS(w, r, path, key)
+		return
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 20<<20))
 	if err != nil {
 		writeOpenAIError(w, 400, "invalid_request_error", "读取请求体失败: "+err.Error())
@@ -677,6 +709,11 @@ func asError(err error, target **provider.Error) bool {
 }
 
 func (g *Gateway) models(w http.ResponseWriter, r *http.Request) {
+	// 官方 Key 直通：回官方模型清单，客户端校验 Key / 拉模型列表都可用
+	if key := passthroughKey(r); key != "" {
+		g.proxyDSGet(w, r, "/v1/models", key)
+		return
+	}
 	all := g.pool.AllModels(r.Context())
 	var data []map[string]any
 	seen := map[string]bool{}
@@ -749,6 +786,12 @@ func anthropicToOpenAI(src map[string]any) map[string]any {
 			}
 			role, _ := m["role"].(string)
 			switch role {
+			case "system":
+				// 会话中段 system 消息（DS Anthropic API 支持 tool_addition 等场景）：
+				// 原来会被整个跳过，静默丢指令——转成 OpenAI system 透传
+				if txt := systemText(m["content"]); txt != "" {
+					messages = append(messages, map[string]any{"role": "system", "content": txt})
+				}
 			case "user":
 				messages = append(messages, map[string]any{"role": "user", "content": blocksToOpenAI(m["content"], true)})
 			case "assistant":
@@ -789,6 +832,16 @@ func anthropicToOpenAI(src map[string]any) map[string]any {
 			if !ok {
 				continue
 			}
+			typ, _ := t["type"].(string)
+			// 服务端工具（web_search_20250305 / deepseek_web_search / computer /
+			// code_execution 等）没有 input_schema，转成 function 会让模型调用
+			// 一个没人执行的工具，还可能污染 tool_calls 生成——过滤掉。
+			// Anthropic 客户端工具不带 type；DeepSeek 约定 type:"custom" 是客户端工具。
+			if typ != "" && typ != "custom" {
+				name, _ := t["name"].(string)
+				logx.Infof("gateway", "Anthropic 服务端工具 %s(%s) 无法映射到 OpenAI 形状，已过滤", name, typ)
+				continue
+			}
 			otools = append(otools, map[string]any{
 				"type": "function",
 				"function": map[string]any{
@@ -805,6 +858,8 @@ func anthropicToOpenAI(src map[string]any) map[string]any {
 	if tc, ok := src["tool_choice"].(map[string]any); ok {
 		typ, _ := tc["type"].(string)
 		switch typ {
+		case "none":
+			out["tool_choice"] = "none"
 		case "auto":
 			out["tool_choice"] = "auto"
 		case "any":
@@ -865,6 +920,47 @@ func blocksToOpenAI(content any, isUser bool) any {
 						})
 					}
 				}
+			case "search_result":
+				// Anthropic 网页搜索结果块：OpenAI 形状没有对应物，
+				// 转成带来源信息的 text 保留上下文，不静默丢弃
+				title, _ := b["title"].(string)
+				url, _ := b["url"].(string)
+				if src2, ok := b["source"].(map[string]any); ok {
+					if u, _ := src2["url"].(string); u != "" {
+						url = u
+					}
+				}
+				snippet, _ := b["snippet"].(string)
+				body := ""
+				switch rc := b["content"].(type) {
+				case string:
+					body = rc
+				case []any:
+					var sb strings.Builder
+					for _, rv := range rc {
+						if rb, ok := rv.(map[string]any); ok {
+							if t, ok := rb["text"].(string); ok {
+								sb.WriteString(t)
+							}
+						}
+					}
+					body = sb.String()
+				}
+				var sb strings.Builder
+				sb.WriteString("[web 搜索结果]")
+				if title != "" {
+					sb.WriteString(" " + title)
+				}
+				if url != "" {
+					sb.WriteString("\n" + url)
+				}
+				if snippet != "" {
+					sb.WriteString("\n" + snippet)
+				}
+				if body != "" {
+					sb.WriteString("\n" + body)
+				}
+				out = append(out, map[string]any{"type": "text", "text": sb.String()})
 			case "tool_result":
 				// tool_result → OpenAI tool 消息
 				text := ""
@@ -881,6 +977,10 @@ func blocksToOpenAI(content any, isUser bool) any {
 						}
 					}
 					text = sb.String()
+				}
+				// is_error 标志在 OpenAI 形状没有对应字段，前缀标记保留语义
+				if isErr, _ := b["is_error"].(bool); isErr {
+					text = "[error] " + text
 				}
 				tid, _ := b["tool_use_id"].(string)
 				out = append(out, map[string]any{
@@ -919,6 +1019,11 @@ func blocksToOpenAI(content any, isUser bool) any {
 }
 
 func (g *Gateway) anthropicMessages(w http.ResponseWriter, r *http.Request) {
+	// 官方 Key 直通：Anthropic 形状原样透传（服务端工具/thinking/tool_choice 全保真）
+	if key := passthroughKey(r); key != "" {
+		g.proxyDS(w, r, "/anthropic/v1/messages", key)
+		return
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 20<<20))
 	if err != nil {
 		writeAnthropicError(w, 400, "invalid_request_error", "读取请求体失败: "+err.Error())
@@ -1103,6 +1208,11 @@ func anthropicRespText(raw []byte) string {
 }
 
 func (g *Gateway) countTokens(w http.ResponseWriter, r *http.Request) {
+	// 官方 Key 直通：透传官方 count_tokens（不支持时上游错误原样带回）
+	if key := passthroughKey(r); key != "" {
+		g.proxyDS(w, r, "/anthropic/v1/messages/count_tokens", key)
+		return
+	}
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 20<<20))
 	var src map[string]any
 	_ = json.Unmarshal(body, &src)

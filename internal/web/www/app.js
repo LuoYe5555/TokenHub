@@ -70,6 +70,8 @@ const I18N = {
     fmt_oai_full: 'OpenAI · 完整端点 /v1/chat/completions',
     fmt_ant_full: 'Anthropic · 完整端点 /v1/messages',
     fmt_models: '模型列表 /v1/models',
+    key_fmt_dash: 'Key · 原版（sk-th-…）',
+    key_fmt_under: 'Key · 兼容版（sk_th_…，下划线）',
     /* 用量日志 */
     usage_log_title: '用量日志', usage_log_detail: '调用明细',
     usage_hint: '每次 API 调用的 token 消耗记录（保留最近 500 条，含失败请求）。分享钥匙的调用会显示钥匙名称。',
@@ -97,7 +99,7 @@ const I18N = {
     prov_custom: '外部 API（自定义）',
     custom_title: '接入外部 API', custom_edit_title: '编辑外部 API',
     custom_nick: '名称（显示在面板）', custom_nick_ph: '如：DeepSeek / 月之暗面 / 某中转站',
-    custom_base: '接口地址（Base URL）', custom_base_ph: '如 https://api.deepseek.com（OpenAI 兼容自动补 /v1）',
+    custom_base: '接口地址（Base URL）', custom_base_ph: '如 https://api.deepseek.com（自动补 /v1）；官方 GPT 填 https://api.openai.com，自动 ECH 直连，无需梯子',
     custom_key: 'API Key', custom_key_ph: 'sk-…',
     custom_style: '接口类型',
     custom_style_openai: 'OpenAI 兼容（DeepSeek / 月之暗面 / 硅基流动 / OpenRouter 等）',
@@ -208,6 +210,7 @@ const I18N = {
     set_zcode_shape: 'ZCode 请求形状注入', set_zcode_shape_d: 'overwrite=整体替换 system（实测最稳）；prepend=前置注入；off=关闭',
     set_clean_history: '网页无痕模式（千问 / DeepSeek）', set_clean_history_d: '对话结束后自动删除上游网页会话，不在网页版历史里留记录',
     set_ds_keep: 'DeepSeek 令牌保活', set_ds_keep_d: '后台隐藏浏览器常驻 DeepSeek，令牌轮换自动同步，基本无需重新导入；占少量内存',
+    set_ds_pass: 'DeepSeek 官方 Key 凭据直通', set_ds_pass_d: '客户端自带官方 Key（sk- 开头、非本面板钥匙）时原样透传 api.deepseek.com：工具调用/服务端搜索/Search API 全兼容，Key 不落盘、计费走客户端自己的账号',
     set_quota_refresh: '额度定时刷新（秒，可填 0.5，0=关闭）',
     set_opt_compact: 'Token 优化：JSON 紧凑化', set_opt_compact_d: '压平请求里 JSON 的空白字符，零信息丢失，省输入 token',
     set_opt_dedup: 'Token 优化：重复内容折叠', set_opt_dedup_d: '同一对话里完全相同的大段内容只留最新一份，旧的折叠成一行标记',
@@ -315,6 +318,8 @@ const I18N = {
     fmt_oai_full: 'OpenAI · full endpoint /v1/chat/completions',
     fmt_ant_full: 'Anthropic · full endpoint /v1/messages',
     fmt_models: 'Model list /v1/models',
+    key_fmt_dash: 'Key · Original (sk-th-…)',
+    key_fmt_under: 'Key · Compatible (sk_th_…, underscores)',
     /* usage log */
     usage_log_title: 'Usage Log', usage_log_detail: 'Call Details',
     usage_hint: 'Token consumption per API call (last 500 kept, including failed ones). Calls via a share key show its name.',
@@ -343,7 +348,7 @@ const I18N = {
     prov_custom: 'External APIs (custom)',
     custom_title: 'Add external API', custom_edit_title: 'Edit external API',
     custom_nick: 'Name (shown in panel)', custom_nick_ph: 'e.g. DeepSeek / Moonshot / some relay',
-    custom_base: 'Base URL', custom_base_ph: 'e.g. https://api.deepseek.com (/v1 auto-appended for OpenAI style)',
+    custom_base: 'Base URL', custom_base_ph: 'e.g. https://api.deepseek.com (/v1 auto-appended); for official GPT use https://api.openai.com (ECH direct, no VPN needed)',
     custom_key: 'API Key', custom_key_ph: 'sk-…',
     custom_style: 'API style',
     custom_style_openai: 'OpenAI compatible (DeepSeek / Moonshot / SiliconFlow / OpenRouter…)',
@@ -457,6 +462,7 @@ const I18N = {
     set_zcode_shape: 'ZCode request-shape injection', set_zcode_shape_d: 'overwrite=replace system with client shape (most reliable); prepend=prepend; off=disable',
     set_clean_history: 'Web incognito (Qwen / DeepSeek)', set_clean_history_d: 'Auto-delete the upstream web session after each API call; nothing piles up in web history',
     set_ds_keep: 'DeepSeek token keep-alive', set_ds_keep_d: 'A hidden browser keeps a DeepSeek page open and syncs rotated tokens automatically; uses a little memory',
+    set_ds_pass: 'DeepSeek official key passthrough', set_ds_pass_d: 'When a client presents its own official key (sk-…, not a panel key), requests are proxied verbatim to api.deepseek.com: native tools, server-side search and the Search API all work; the key is never stored and billing goes to the client account',
     set_quota_refresh: 'Quota auto refresh (seconds, 0.5 allowed, 0=off)',
     set_opt_compact: 'Token saver: compact JSON', set_opt_compact_d: 'Minify JSON whitespace in requests; zero information loss, saves input tokens',
     set_opt_dedup: 'Token saver: fold duplicates', set_opt_dedup_d: 'Identical large content repeated in one conversation keeps only the newest copy; older ones fold into a one-line marker',
@@ -943,6 +949,7 @@ async function loadUsage() {
 
 /* ───────────────────────── state ───────────────────────── */
 let overview = null;
+let rawApiKey = ''; // 主 Key 原文（sk-th-…）；兼容版（sk_th_…）仅展示层替换，服务端两种都认
 let modelCache = null;
 let cfgData = null;
 
@@ -955,7 +962,8 @@ async function loadOverview() {
     apiBaseURL = `http://127.0.0.1:${overview.port}`;
     $('#apiBase').value = apiBaseURL;
     $('#dashKey').value = overview.apiKey;
-    $('#apiKeyInput').value = overview.apiKey;
+    rawApiKey = overview.apiKey;
+    applyKeyFmt();
     const lanEl = $('#lanBase');
     lanBaseURL = `http://${overview.localIP || '127.0.0.1'}:${overview.port}`;
     if (lanEl) lanEl.value = lanBaseURL + '/v1';
@@ -2035,6 +2043,7 @@ function renderSettings() {
     settingRow(t('set_zcode_shape'), t('set_zcode_shape_d'), `<select id="sZcShape">${['overwrite', 'prepend', 'off'].map(v => `<option value="${v}" ${c.zcodeInjectShape === v ? 'selected' : ''}>${v}</option>`).join('')}</select>`),
     settingRow(t('set_clean_history'), t('set_clean_history_d'), `<label class="switch"><input type="checkbox" id="sCleanHistory" ${(c.cleanWebHistory !== false) ? 'checked' : ''}><i></i></label>`),
     settingRow(t('set_ds_keep'), t('set_ds_keep_d'), `<label class="switch"><input type="checkbox" id="sDsKeep" ${(c.dsKeepAlive !== false) ? 'checked' : ''}><i></i></label>`),
+    settingRow(t('set_ds_pass'), t('set_ds_pass_d'), `<label class="switch"><input type="checkbox" id="sDsPass" ${(c.dsPassthrough !== false) ? 'checked' : ''}><i></i></label>`),
     settingRow(t('set_quota_refresh'), '', `<input type="number" id="sQuotaSec" step="0.1" min="0" value="${c.quotaRefreshSec ?? 300}">`),
     settingRow(t('set_trae_switch'), t('set_trae_switch_d'), `<label class="switch"><input type="checkbox" id="sTraeSwitch" ${c.traeAutoSwitch ? 'checked' : ''}><i></i></label>`),
     settingRow(t('set_refresh_skew'), '', `<input type="number" id="sSkew" value="${c.refreshSkewMin}">`),
@@ -2227,6 +2236,7 @@ $('#btnSaveSettings').addEventListener('click', async () => {
     zcodeInjectShape: $('#sZcShape').value,
     cleanWebHistory: $('#sCleanHistory').checked,
     dsKeepAlive: $('#sDsKeep').checked,
+    dsPassthrough: $('#sDsPass').checked,
     quotaRefreshSec: Math.max(0, parseFloat($('#sQuotaSec').value) || 0),
     traeAutoSwitch: $('#sTraeSwitch').checked,
     refreshSkewMin: parseInt($('#sSkew').value, 10) || 1440,
@@ -2286,6 +2296,7 @@ function buildFmtOptions() {
     }
   });
   syncAllFmt();
+  applyKeyFmt();
 }
 function syncFmt(sid, uid) {
   const sel = $(sid), url = $(uid); if (!sel || !url) return;
@@ -2295,6 +2306,25 @@ function syncFmt(sid, uid) {
   if (row) row.style.display = base ? '' : 'none';
 }
 function syncAllFmt() { syncFmt('#pubFmtSel', '#pubFmtURL'); syncFmt('#lanFmtSel', '#lanFmtURL'); syncFmt('#apiFmtSel', '#apiFmtURL'); }
+
+/* Key 格式下拉：原版 sk-th-… / 兼容版 sk_th_…（仅展示层替换 - 为 _，服务端两种都认） */
+const KEY_FMT_KEYS = ['key_fmt_dash', 'key_fmt_under'];
+function keyFmtValue(kind) {
+  if (!rawApiKey) return '';
+  return kind === 'key_fmt_under' ? rawApiKey.replaceAll('-', '_') : rawApiKey;
+}
+function applyKeyFmt() {
+  const sel = $('#apiKeyFmtSel'), inp = $('#apiKeyInput');
+  if (!sel || !inp) return;
+  const cur = sel.value || KEY_FMT_KEYS[0];
+  sel.innerHTML = KEY_FMT_KEYS.map(k => `<option value="${k}">${t(k)}</option>`).join('');
+  sel.value = cur;
+  if (!sel.dataset.bound) {
+    sel.dataset.bound = '1';
+    sel.addEventListener('change', applyKeyFmt);
+  }
+  inp.value = keyFmtValue(cur);
+}
 
 async function loadTunnel() {
   try { tunnelState = await api('/api/panel/tunnel/status'); } catch {}

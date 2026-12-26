@@ -176,6 +176,7 @@ func main() {
 
 	// 网络加速：按持久化开关自启（本地代理 + 系统代理接管）
 	acc := accel.New(cfg)
+	accel.SetDefault(acc) // ECH 出站通道（官方 api.openai.com 直连）与加速开关无关，始终可用
 	if cfg.Accel {
 		if err := acc.Start(); err != nil {
 			logx.Warnf("main", "网络加速自启失败: %v", err)

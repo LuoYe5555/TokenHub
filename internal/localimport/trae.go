@@ -230,6 +230,35 @@ func TraeEnvelopes(storage map[string]any) (auth, ent, server string) {
 	return
 }
 
+// TraeDeviceIdentity 读取本机 Trae 客户端已注册的设备身份：
+// device_id 在键名 iCubeAuthInfo://icube-dc:<device_id> 里（ICubeDeviceRegisterService
+// 注册过的 44 开头 16 位数字，实测客户端日志 "resolve device_id"），machineId 在
+// telemetry.machineId。对话通道（agent-v3）的 JWT 绑定设备，必须成对使用。
+func TraeDeviceIdentity(storage map[string]any) (deviceID, machineID string) {
+	for k := range storage {
+		if rest, ok := strings.CutPrefix(k, "iCubeAuthInfo://icube-dc:"); ok {
+			rest = strings.TrimSpace(rest)
+			// 44 开头的 15~16 位纯数字设备号
+			if len(rest) >= 15 && len(rest) <= 16 {
+				digits := true
+				for _, r := range rest {
+					if r < '0' || r > '9' {
+						digits = false
+						break
+					}
+				}
+				if digits {
+					deviceID = rest
+				}
+			}
+		}
+	}
+	if v, ok := storage["telemetry.machineId"].(string); ok {
+		machineID = strings.TrimSpace(v)
+	}
+	return deviceID, machineID
+}
+
 // tcSeal tcDecrypt 的对称加密（写回 IDE 登录用）：随机 32B 盐 + 头，
 // key/iv = SHA512(SHA512(salt) || pepper)，AES-128-CBC，明文前 64B 为 body 的 SHA512。
 // pepper 用 AES 档（woe^voe），与客户端 encryptBytes 一致。

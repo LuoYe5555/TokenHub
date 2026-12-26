@@ -306,7 +306,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
   <section class="page" id="page-api" data-page-node-id="LgLlGeJh4HvmBhdPZu1Nfz">
     <div class="spread" data-page-node-id="cPmw1QXdYmdQuyr6SiI2hY"><div data-page-node-id="F0Tknq8dPLWXX32sg78nze"><h1 data-i18n="api_title" data-page-node-id="Wzxvy1zxDQPFJon8XVfQhr"></h1><div class="sub" data-i18n="api_sub" data-page-node-id="YyxtKlejHRXCsM2EIV6aE0"></div></div></div>
     <div class="card" style="margin-bottom:14px" data-page-node-id="eJfQZqK7TqC6g0YYq2ZtvG">
-      <div class="row" style="margin-bottom:10px" data-page-node-id="Hi3vDBF7bERy0putQK7b7f">
+      <div style="margin-bottom:10px" data-page-node-id="Hi3vDBF7bERy0putQK7b7f">
         <div style="min-width:250px;flex:1" data-page-node-id="KDoGcoeyVcb23Sp7wa7vVG">
           <div class="label" style="color:var(--muted);font-size:12px;margin-bottom:4px" data-i18n="api_base_url" data-page-node-id="7tBBbjDYPQ4eMOPHgGcuE5"></div>
           <div class="keyline" data-page-node-id="SqmPchjh7jyLszFyoQNQTE"><input type="text" id="apiBase" readonly data-page-node-id="evwVS2RiWmJfw5OBVYMzkJ"><button class="sm" data-copy="apiBase" data-page-node-id="ehASqyfRlLkeHfq8RJBXC3">📋</button></div>
@@ -316,9 +316,16 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <button class="sm" data-copy="apiFmtURL" data-page-node-id="ujmqaKp8tHbrU66qqCW807">📋</button>
           </div>
         </div>
-        <div style="min-width:250px;flex:1" data-page-node-id="qpzib9SACBFQeT6VDzR8o3">
-          <div class="label" style="color:var(--muted);font-size:12px;margin-bottom:4px" data-page-node-id="uGsL66tB5hHNVppzoMdBRx">API Key</div>
-          <div class="keyline" data-page-node-id="HlyeRwyUCXnk4i4VUOKoGj"><input type="password" id="apiKeyInput" readonly data-page-node-id="QdYoxG5x6qihcSmbJmNzZB"><button class="sm" id="apiKeyEye" data-page-node-id="ItaCVMDkGucvTdBXRDjD29">👁</button><button class="sm" data-copy="apiKeyInput" data-page-node-id="SKFgtNyCrPYDCEFr8vmoog">📋</button></div>
+      </div>
+      <div style="margin-bottom:10px" data-page-node-id="qpzib9SACBFQeT6VDzR8o3">
+        <div style="min-width:250px;flex:1" data-page-node-id="uGsL66tB5hHNVppzoMdBRx">
+          <div class="label" style="color:var(--muted);font-size:12px;margin-bottom:4px">API Key</div>
+          <div class="fmt-row" style="margin-top:0">
+            <select id="apiKeyFmtSel"></select>
+            <input type="password" id="apiKeyInput" readonly data-page-node-id="QdYoxG5x6qihcSmbJmNzZB">
+            <button class="sm" id="apiKeyEye" data-page-node-id="ItaCVMDkGucvTdBXRDjD29">👁</button>
+            <button class="sm" data-copy="apiKeyInput" data-page-node-id="SKFgtNyCrPYDCEFr8vmoog">📋</button>
+          </div>
         </div>
       </div>
       <div class="hint" data-i18n="api_compat" data-page-node-id="Ut0UelUbvazKatWrvsjyCO"></div>

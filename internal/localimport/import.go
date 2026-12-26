@@ -269,9 +269,18 @@ func TraeLocal() []*store.Account {
 	if acct.UID == "" {
 		acct.UID = uidFromTraeJWT(auth.Token)
 	}
-	// 不读取本机真实设备号（iCubeAuthInfo://icube-dc:*）：导入账号一律使用
+	// 不读取本机真实设备号作签到身份：导入账号的签到/额度身份一律用
 	// 随机生成的设备号，把 TokenHub 自动化请求与本机 IDE 的机器指纹隔离。
 	acct.ExtraSet(store.ExtraTraeDeviceID, genRandomDeviceID())
+	// 但对话通道（agent-v3）的 JWT 绑定设备：本机同步的 token 只认客户端
+	// 自己已注册的 device_id（随机号会被 4011 access_rejected 拒绝）。
+	// 单独存 ExtraTraeClientDeviceID，对话用它，签到不受影响。
+	if devID, machineID := TraeDeviceIdentity(storage); devID != "" {
+		acct.ExtraSet(store.ExtraTraeClientDeviceID, devID)
+		if machineID != "" {
+			acct.ExtraSet(store.ExtraTraeClientMachineID, machineID)
+		}
+	}
 	if strings.HasPrefix(auth.Host, "http") {
 		acct.ExtraSet(store.ExtraTraeAPIHost, auth.Host)
 	}

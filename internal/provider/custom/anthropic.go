@@ -26,7 +26,12 @@ func (p *Provider) chatAnthropic(ctx context.Context, acct *store.Account, base 
 		sink.Close()
 		return provider.Err(provider.KindClient, 400, "请求转换失败: %v", err)
 	}
-	resp, err := httpx.DoStream(ctx, "POST", chatURL, headers(acct, "anthropic"), pb, p.cfg.UpstreamTimeout())
+	rt, rerr := chatRT(base)
+	if rerr != nil {
+		sink.Close()
+		return rerr
+	}
+	resp, err := httpx.DoStreamWith(rt, ctx, "POST", chatURL, headers(acct, "anthropic"), pb, p.cfg.UpstreamTimeout())
 	if err != nil {
 		sink.Close()
 		return provider.Err(provider.KindNetwork, 0, "外部 API 连接失败: %v", err)

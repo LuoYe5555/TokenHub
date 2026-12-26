@@ -3,6 +3,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -126,6 +127,46 @@ type Provider interface {
 
 // ErrCheckinUnsupported 该账号/渠道无签到。
 var ErrCheckinUnsupported = fmt.Errorf("checkin not supported")
+
+// HasImageContent 检测 OpenAI 形状 content（any）里是否带图片段。
+// 供不支持视觉的网页版反代渠道做明确报错，替代静默丢弃。
+func HasImageContent(v any) bool {
+	arr, ok := v.([]any)
+	if !ok {
+		return false
+	}
+	for _, pt := range arr {
+		m, ok := pt.(map[string]any)
+		if !ok {
+			continue
+		}
+		t, _ := m["type"].(string)
+		if t == "image_url" || t == "input_image" || t == "image" {
+			return true
+		}
+	}
+	return false
+}
+
+// HasImageContentRaw 同上，接受 json.RawMessage 形状的 content。
+func HasImageContentRaw(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var parts []struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(raw, &parts) != nil {
+		return false // 纯字符串 content
+	}
+	for _, pt := range parts {
+		switch pt.Type {
+		case "image_url", "input_image", "image":
+			return true
+		}
+	}
+	return false
+}
 
 // LocalSyncer 可选实现：从本机已登录的客户端重新同步凭据。
 // 用途：本机导入的账号往往没有 refreshToken（trae 故意不导、zcode 无刷新机制、

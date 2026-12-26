@@ -9,10 +9,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
 
+	"tokenhub/internal/accel"
 	"tokenhub/internal/config"
 	"tokenhub/internal/httpx"
 	"tokenhub/internal/provider"
@@ -141,10 +144,36 @@ func toModelInfos(ids []string) []provider.ModelInfo {
 	return out
 }
 
+// outboundRT 按上游地址选传输层：官方被 SNI 阻断的域名（api.openai.com、
+// chatgpt.com 等）走 accel 的 ECH 直连通道（多源验证 IP + 加密 ClientHello，
+// 端到端 TLS 到官方服务器）；其余（中转站、国内 API）走共享普通传输。
+// rt=nil 表示用普通传输；ECH 域名但通道不可用时报带指引的错误。
+func outboundRT(base string) (http.RoundTripper, error) {
+	u, err := url.Parse(base)
+	if err != nil {
+		return nil, nil
+	}
+	h := u.Hostname()
+	if !accel.IsECHDomain(h) {
+		return nil, nil
+	}
+	t := accel.ECHTransport(h)
+	if t == nil {
+		return nil, provider.Err(provider.KindNetwork, 0,
+			"%s 需要 ECH 直连通道但未就绪（检查网络后重试；或改用 OpenAI 兼容中转地址）", h)
+	}
+	return t, nil
+}
+
 // DiscoverModels 调上游 GET /v1/models 拉模型列表（OpenAI / Anthropic 兼容端点同构）。
+// 官方 api.openai.com：无凭据/坏 key 会得到 401——401 本身说明 ECH 通道已通。
 func DiscoverModels(ctx context.Context, base, key, style string) ([]string, error) {
 	if base == "" {
 		return nil, provider.Err(provider.KindClient, 0, "接口地址为空")
+	}
+	rt, rerr := outboundRT(base)
+	if rerr != nil {
+		return nil, rerr
 	}
 	_, modelsURL := endpoints(base, style)
 	h := headers(&store.Account{AccessToken: key}, style)
@@ -153,7 +182,7 @@ func DiscoverModels(ctx context.Context, base, key, style string) ([]string, err
 			ID string `json:"id"`
 		} `json:"data"`
 	}
-	status, err := httpx.DoJSON(ctx, "GET", modelsURL, h, nil, &out, 20*time.Second)
+	status, err := httpx.DoJSONWith(rt, ctx, "GET", modelsURL, h, nil, &out, 20*time.Second)
 	if err != nil {
 		return nil, provider.Err(provider.KindNetwork, 0, "模型列表拉取失败: %v", err)
 	}
@@ -224,8 +253,16 @@ func (p *Provider) Chat(ctx context.Context, acct *store.Account, openaiReq []by
 	return p.chatOpenAI(ctx, acct, base, openaiReq, sink)
 }
 
+// chatRT 该账号上游的传输层（ECH 域名走直连通道）。
+func chatRT(base string) (http.RoundTripper, error) { return outboundRT(base) }
+
 func (p *Provider) chatOpenAI(ctx context.Context, acct *store.Account, base string, openaiReq []byte, sink provider.Sink) error {
 	chatURL, _ := endpoints(base, "openai")
+	rt, rerr := chatRT(base)
+	if rerr != nil {
+		sink.Close()
+		return rerr
+	}
 	var body map[string]any
 	if err := json.Unmarshal(openaiReq, &body); err != nil {
 		sink.Close()
@@ -234,7 +271,7 @@ func (p *Provider) chatOpenAI(ctx context.Context, acct *store.Account, base str
 	body["stream"] = true
 	pb, _ := json.Marshal(body)
 	promptChars := estimatePrompt(body)
-	resp, err := httpx.DoStream(ctx, "POST", chatURL, headers(acct, "openai"), pb, p.cfg.UpstreamTimeout())
+	resp, err := httpx.DoStreamWith(rt, ctx, "POST", chatURL, headers(acct, "openai"), pb, p.cfg.UpstreamTimeout())
 	if err != nil {
 		sink.Close()
 		return provider.Err(provider.KindNetwork, 0, "外部 API 连接失败: %v", err)

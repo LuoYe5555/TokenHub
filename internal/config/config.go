@@ -80,6 +80,14 @@ type ProviderConfig struct {
 	BillingBase string `json:"billingBase,omitempty"`
 	AgentBase   string `json:"agentBase,omitempty"`
 	ConsoleBase string `json:"consoleBase,omitempty"`
+
+	// Trae 客户端版本伪装（2026-12-26 U002 风控后加入）：空 = 自动探测
+	// 本机 Trae 客户端（product.json），探测不到回落内置常量。
+	// AppVersion 用于 UA + X-App-Version；IdeVersion/IdeVersionCode 用于
+	// X-Ide-Version / X-*-Version-Code（新客户端没有对应版本线，需抓包确认）。
+	TraeAppVersion     string `json:"traeAppVersion,omitempty"`
+	TraeIdeVersion     string `json:"traeIdeVersion,omitempty"`
+	TraeIdeVersionCode string `json:"traeIdeVersionCode,omitempty"`
 }
 
 // Config 全局配置。
@@ -140,6 +148,12 @@ type Config struct {
 	// 定期把页面 localStorage 里的最新 userToken 同步进账号——网页前端
 	// 轮换令牌时自动跟平，基本不需要手动重新导入；nil=开
 	DsKeepAlive *bool `json:"dsKeepAlive,omitempty"`
+
+	// DeepSeek 官方 API 凭据直通：客户端（AI coding 软件/插件）自带官方 Key
+	// （sk- 开头且非本面板钥匙）时，请求原样透传 api.deepseek.com——Key 不落盘、
+	// 请求形状不改（function calling / 服务端工具 / Search API 全兼容）；
+	// 计费走客户端自己的 DS 账号。nil=开
+	DsPassthrough *bool `json:"dsPassthrough,omitempty"`
 
 	ReqDump bool `json:"reqDump,omitempty"` // 诊断：把客户端原始请求快照落盘 data/reqdump（默认关）
 
@@ -354,6 +368,9 @@ func (c *Config) CleanWebHistoryOn() bool { return c.CleanWebHistory == nil || *
 
 // DsKeepAliveOn DeepSeek 令牌保活（缺省开）。
 func (c *Config) DsKeepAliveOn() bool { return c.DsKeepAlive == nil || *c.DsKeepAlive }
+
+// DsPassthroughOn DeepSeek 官方 API 凭据直通（缺省开）。
+func (c *Config) DsPassthroughOn() bool { return c.DsPassthrough == nil || *c.DsPassthrough }
 
 // PJCompactOn 破甲段重复折叠开关（缺省开）。
 func (c *Config) PJCompactOn() bool { return c.PJCompact == nil || *c.PJCompact }

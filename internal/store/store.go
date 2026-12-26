@@ -86,6 +86,12 @@ const (
 	ExtraTraeMachineID = "machineId"
 	ExtraTraeDeviceID  = "deviceId"
 	ExtraTraeAPIHost   = "apiHost"
+	// 本机 Trae 客户端已注册的设备身份（iCubeAuthInfo://icube-dc:*）。
+	// 对话通道（agent-v3）的 JWT 绑定设备：本机同步的 token 只认客户端
+	// 自己的 device_id（未注册的随机号会被 4011 access_rejected 拒绝）。
+	// 签到/额度仍用随机号（ExtraTraeDeviceID）隔离风控。
+	ExtraTraeClientDeviceID  = "clientDeviceId"
+	ExtraTraeClientMachineID = "clientMachineId"
 	// Trae 客户端登录信封（storage.json 里 tc 加密串原样保存，供一键切换回写 IDE）
 	ExtraTraeAuthEnvelope   = "traeAuthEnv"   // iCubeAuthInfo://icube.cloudide
 	ExtraTraeEntEnvelope    = "traeEntEnv"    // iCubeEntitlementInfo://icube.cloudide

@@ -274,6 +274,10 @@ func parseReq(openaiReq []byte, defaultModel string) (*parsedReq, error) {
 	var conv []string
 	callIDToName := map[string]string{}
 	for _, m := range src.Messages {
+		if provider.HasImageContent(m.Content) {
+			return nil, provider.Err(provider.KindClient, 400,
+				"DeepSeek 网页版渠道仅支持文本输入，不支持图片（静默丢弃图片会导致模型「装作」看过图，误导排查）。图片输入请改用支持视觉的渠道。")
+		}
 		text := extract(m.Content)
 		switch m.Role {
 		case "system", "developer":

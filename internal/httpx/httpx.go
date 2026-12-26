@@ -116,6 +116,14 @@ func newRequest(ctx context.Context, method, url string, headers map[string]stri
 
 // Do 发送请求并读取完整响应体（受 ctx / timeout 双重限制）。
 func Do(ctx context.Context, method, url string, headers map[string]string, body []byte, timeout time.Duration) (*Response, error) {
+	return DoWith(Transport, ctx, method, url, headers, body, timeout)
+}
+
+// DoWith 用指定 RoundTripper 发请求（ECH 等特殊传输用），rt 为 nil 时用共享 Transport。
+func DoWith(rt http.RoundTripper, ctx context.Context, method, url string, headers map[string]string, body []byte, timeout time.Duration) (*Response, error) {
+	if rt == nil {
+		rt = Transport
+	}
 	if timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeout)
@@ -125,7 +133,7 @@ func Do(ctx context.Context, method, url string, headers map[string]string, body
 	if err != nil {
 		return nil, err
 	}
-	client := &http.Client{Transport: Transport}
+	client := &http.Client{Transport: rt}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -140,6 +148,11 @@ func Do(ctx context.Context, method, url string, headers map[string]string, body
 
 // DoJSON 发送 JSON 请求并解析 JSON 响应。
 func DoJSON(ctx context.Context, method, url string, headers map[string]string, reqBody, out any, timeout time.Duration) (int, error) {
+	return DoJSONWith(Transport, ctx, method, url, headers, reqBody, out, timeout)
+}
+
+// DoJSONWith 同 DoJSON，用指定 RoundTripper。
+func DoJSONWith(rt http.RoundTripper, ctx context.Context, method, url string, headers map[string]string, reqBody, out any, timeout time.Duration) (int, error) {
 	var body []byte
 	if reqBody != nil {
 		switch v := reqBody.(type) {
@@ -153,7 +166,7 @@ func DoJSON(ctx context.Context, method, url string, headers map[string]string, 
 			body = b
 		}
 	}
-	r, err := Do(ctx, method, url, headers, body, timeout)
+	r, err := DoWith(rt, ctx, method, url, headers, body, timeout)
 	if err != nil {
 		return 0, err
 	}
@@ -174,6 +187,14 @@ func DoJSON(ctx context.Context, method, url string, headers map[string]string, 
 // 共享 Transport 不支持按请求设 ResponseHeaderTimeout，这里用「定时器
 // 取消 ctx」模拟：响应头到达后立刻拆除定时器，之后流不受任何影响。
 func DoStream(ctx context.Context, method, url string, headers map[string]string, body []byte, headerTimeout time.Duration) (*Response, error) {
+	return DoStreamWith(Transport, ctx, method, url, headers, body, headerTimeout)
+}
+
+// DoStreamWith 同 DoStream，用指定 RoundTripper（ECH 等特殊传输用）。
+func DoStreamWith(rt http.RoundTripper, ctx context.Context, method, url string, headers map[string]string, body []byte, headerTimeout time.Duration) (*Response, error) {
+	if rt == nil {
+		rt = Transport
+	}
 	req, err := newRequest(ctx, method, url, headers, body)
 	if err != nil {
 		return nil, err
@@ -184,7 +205,7 @@ func DoStream(ctx context.Context, method, url string, headers map[string]string
 	if headerTimeout > 0 {
 		timer = time.AfterFunc(headerTimeout, scancel)
 	}
-	client := &http.Client{Transport: Transport}
+	client := &http.Client{Transport: rt}
 	resp, err := client.Do(req)
 	if err != nil {
 		scancel()

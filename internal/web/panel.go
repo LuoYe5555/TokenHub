@@ -572,9 +572,13 @@ func (p *Panel) withPanelAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		auth := r.Header.Get("Authorization")
-		if strings.HasPrefix(auth, "Bearer ") && strings.TrimSpace(strings.TrimPrefix(auth, "Bearer ")) == p.cfg.APIKey {
-			next(w, r)
-			return
+		if strings.HasPrefix(auth, "Bearer ") {
+			key := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
+			// 兼容「Key · 兼容版」：_ 归一化为 - 再比对（与网关 authorize 同规则）
+			if key == p.cfg.APIKey || strings.ReplaceAll(key, "_", "-") == p.cfg.APIKey {
+				next(w, r)
+				return
+			}
 		}
 		writeErr(w, 401, "需要面板密钥")
 	}

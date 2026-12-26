@@ -12,3 +12,8 @@ data/
 *.exe
 TokenHub-linux-*
 *.tar.gz
+
+# 探针/抓包工具：含真实 JWT、设备号等本机凭据，严禁提交
+scripts/probe-v5/
+scripts/capture-trae/
+scripts/exitproxy/proxy*.json

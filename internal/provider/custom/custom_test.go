@@ -1,6 +1,11 @@
 package custom
 
-import "testing"
+import (
+	"testing"
+
+	"tokenhub/internal/accel"
+	"tokenhub/internal/config"
+)
 
 // 地址带版本段结尾时直接追加动作；裸域名补 /v1。
 // 回归背景：用户填 https://open.bigmodel.cn/api/paas/v4，旧逻辑只认 /v1，
@@ -46,5 +51,19 @@ func TestHasVersionSegment(t *testing.T) {
 		if hasVersionSegment(b) {
 			t.Errorf("hasVersionSegment(%q) 应为 false", b)
 		}
+	}
+}
+
+// outboundRT 传输选择：普通域名走共享传输；ECH 域名走 ECH 直连。
+func TestOutboundRT(t *testing.T) {
+	if rt, err := outboundRT("https://api.deepseek.com"); rt != nil || err != nil {
+		t.Fatalf("非 ECH 域名应走普通传输: rt=%v err=%v", rt, err)
+	}
+	if rt, err := outboundRT("https://api.openai.com/v1"); err == nil || rt != nil {
+		t.Fatalf("ECH 域名在默认 Manager 未注册时应报错, rt=%v err=%v", rt, err)
+	}
+	accel.SetDefault(accel.New(&config.Config{DataDir: t.TempDir()}))
+	if rt, err := outboundRT("https://api.openai.com/v1"); err != nil || rt == nil {
+		t.Fatalf("注册默认 Manager 后应返回 ECH 传输: rt=%v err=%v", rt, err)
 	}
 }

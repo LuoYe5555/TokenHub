@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,12 +26,11 @@ const (
 	ClientID        = "en1oxy7wnw8j9n" // SOLO stable
 	AppID           = "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8"
 	IdeVersion      = "0.1.52"
-	IdeVersionCode  = "20260811"
+	IdeVersionCode  = "20261124" // #1414：20260811 过旧，模型目录缺 8 个 config
 	DeviceBrand     = "83DG"
 	OSVersion       = "Windows 11 Pro"
 	Function        = "solo_work_lite"
 	DefaultModel    = "glm-5.2"
-	clientUA        = "Trae/" + IdeVersion
 	epChat          = "/api/agent/v3/llm_utils_chat"
 	epModels        = "/api/ide/v1/get_detail_param"
 	epExchange      = "/cloudide/api/v3/trae/oauth/ExchangeToken"
@@ -38,6 +39,73 @@ const (
 	epCheckinClaim  = "/trae/api/v2/ug/checkin_credits/claim"
 	epEntUsage      = "/trae/api/v2/pay/ide_user_ent_usage"
 )
+
+// clientVersions 发请求时呈现的客户端版本三元组。
+// 解析顺序：面板配置覆盖 > 本机 Trae 客户端 product.json 自动探测 > 内置常量。
+// 背景（2026-12-26）：上游对对话/刷新端点启用新一代客户端校验（4011
+// access_rejected [U002]），老版本号（0.1.52/20260811，来自旧代客户端抓包）
+// 被拒；本机真实 Trae 已是 appVersion 3.4.28 / vscode 壳 1.107.1。
+type clientVersions struct {
+	App     string // UA + X-App-Version
+	Ide     string // X-Ide-Version
+	IdeCode string // X-Ide-Version-Code / X-App-Version-Code
+}
+
+// ver 当前生效的版本三元组，由 New() 解析赋值。
+var ver = clientVersions{App: IdeVersion, Ide: IdeVersion, IdeCode: IdeVersionCode}
+
+// localTraeProductPaths 本机 Trae 客户端 product.json 常见安装位置。
+func localTraeProductPaths() []string {
+	lad := os.Getenv("LOCALAPPDATA")
+	if lad == "" {
+		return nil
+	}
+	names := []string{"Trae CN", "Trae"}
+	var ps []string
+	for _, n := range names {
+		ps = append(ps, filepath.Join(lad, "Programs", n, "resources", "app", "product.json"))
+	}
+	return ps
+}
+
+// detectLocalVersions 从本机 Trae 客户端读真实版本。
+// product.json: appVersion（Trae 应用版本）最可靠；vscode 壳 version 与
+// traeVersionCode 仅作参考（新客户端没有 X-Ide-Version 对应的版本线）。
+func detectLocalVersions() (app string) {
+	for _, p := range localTraeProductPaths() {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var pj struct {
+			AppVersion string `json:"appVersion"`
+		}
+		if json.Unmarshal(raw, &pj) == nil && pj.AppVersion != "" {
+			return pj.AppVersion
+		}
+	}
+	return ""
+}
+
+// resolveVersions 按 覆盖 > 本机探测 > 常量 的顺序确定版本三元组。
+func resolveVersions(pc *config.ProviderConfig) clientVersions {
+	v := clientVersions{App: IdeVersion, Ide: IdeVersion, IdeCode: IdeVersionCode}
+	if local := detectLocalVersions(); local != "" {
+		v.App = local
+	}
+	if pc != nil {
+		if pc.TraeAppVersion != "" {
+			v.App = pc.TraeAppVersion
+		}
+		if pc.TraeIdeVersion != "" {
+			v.Ide = pc.TraeIdeVersion
+		}
+		if pc.TraeIdeVersionCode != "" {
+			v.IdeCode = pc.TraeIdeVersionCode
+		}
+	}
+	return v
+}
 
 func agentBase(pc *config.ProviderConfig) string {
 	if pc != nil && pc.AgentBase != "" {
@@ -69,14 +137,14 @@ func soloHeaders(a *store.Account) map[string]string {
 	h := map[string]string{
 		"Content-Type":         "application/json",
 		"Accept":               "text/event-stream",
-		"User-Agent":           clientUA,
+		"User-Agent":           "Trae/" + ver.App,
 		"X-Cloudide-Token":     a.AccessToken,
 		"X-Ide-Token":          a.AccessToken,
 		"X-App-Id":             AppID,
-		"X-App-Version":        "default",
-		"X-Ide-Version":        IdeVersion,
-		"X-Ide-Version-Code":   IdeVersionCode,
-		"X-App-Version-Code":   IdeVersionCode,
+		"X-App-Version":        ver.App,
+		"X-Ide-Version":        ver.Ide,
+		"X-Ide-Version-Code":   ver.IdeCode,
+		"X-App-Version-Code":   ver.IdeCode,
 		"X-Ide-Version-Type":   "stable",
 		"X-Device-Type":        "windows",
 		"X-OS-Version":         OSVersion,
@@ -102,12 +170,12 @@ func ugHeaders(a *store.Account) map[string]string {
 	h := map[string]string{
 		"Content-Type":  "application/json",
 		"Accept":        "application/json",
-		"User-Agent":    clientUA,
+		"User-Agent":    "Trae/" + ver.App,
 		"Authorization": "Cloud-IDE-JWT " + a.AccessToken,
 		"X-User-Region": "CN",
 		"X-Device-Type": "Windows",
 		"X-OS-Version":  "10.0.19045",
-		"X-App-Version": IdeVersion,
+		"X-App-Version": ver.App,
 	}
 	if did := a.ExtraGet(store.ExtraTraeDeviceID); did != "" {
 		h["X-Device-Id"] = did
@@ -119,7 +187,7 @@ func oauthHeaders() map[string]string {
 	return map[string]string{
 		"Content-Type": "application/json",
 		"Accept":       "application/json",
-		"User-Agent":   clientUA,
+		"User-Agent":   "Trae/" + ver.App,
 	}
 }
 
@@ -133,6 +201,9 @@ type Provider struct {
 }
 
 func New(cfg *config.Config) *Provider {
+	// 解析客户端版本三元组（面板覆盖 > 本机真实版本 > 内置常量）
+	ver = resolveVersions(cfg.PC(store.PTrae))
+	logx.Infof(store.PTrae, "客户端版本: UA=Trae/%s X-Ide-Version=%s code=%s", ver.App, ver.Ide, ver.IdeCode)
 	// 连接预热：保持对话上游热连接，请求时免握手
 	httpx.RegisterWarm(agentBase(cfg.PC(store.PTrae)))
 	return &Provider{cfg: cfg}
@@ -157,8 +228,16 @@ func (p *Provider) SyncFromLocal(acct *store.Account) error {
 	if l.ExpiresAt > 0 {
 		acct.ExpiresAt = l.ExpiresAt
 	}
-	// 注意：不复制本机设备号——账号的 deviceId 是导入时随机生成的独立指纹，
-	// 被风控拉黑也只烧随机号，绝不牵连本机 IDE 的真实机器码。
+	// 对话通道（agent-v3）的 JWT 绑定设备：本机同步的 token 只认客户端自己
+	// 已注册的 device_id（未注册的随机号 4011 access_rejected）。这里只写
+	// ExtraTraeClientDeviceID/MachineID，签到仍用账号原随机号隔离风控。
+	if l.ExtraGet(store.ExtraTraeClientDeviceID) != "" {
+		acct.ExtraSet(store.ExtraTraeClientDeviceID, l.ExtraGet(store.ExtraTraeClientDeviceID))
+		if l.ExtraGet(store.ExtraTraeClientMachineID) != "" {
+			acct.ExtraSet(store.ExtraTraeClientMachineID, l.ExtraGet(store.ExtraTraeClientMachineID))
+		}
+	}
+	// 注意：不复制本机设备号到 ExtraTraeDeviceID——签到的随机指纹隔离策略不变。
 	acct.Dead = false
 	acct.DeadReason = ""
 	return nil

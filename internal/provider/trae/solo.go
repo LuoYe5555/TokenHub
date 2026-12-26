@@ -150,9 +150,10 @@ func normalizeToolChoice(v any) (normalized any, drop bool) {
 	return "auto", false
 }
 
-// ── Chat ──
-
-func (p *Provider) Chat(ctx context.Context, acct *store.Account, openaiReq []byte, sink provider.Sink) error {
+// chatLegacy 旧明文通道（llm_utils_chat）。2026-12-26 起被上游端点级封堵
+// （4011 U002），仅作 agent-v3 任务通道的兜底（模型不在 solo_agent 名册时）。
+// sink 关闭语义：恰好一次。
+func (p *Provider) chatLegacy(ctx context.Context, acct *store.Account, openaiReq []byte, sink provider.Sink) error {
 	pc := p.cfg.PC(store.PTrae)
 	body, err := prepareSOLO(openaiReq, pc.DefaultModel)
 	if err != nil {
