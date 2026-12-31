@@ -870,6 +870,21 @@ function showPage(name) {
   else stopUsageAuto();
   if (name === 'prices') loadPrices();
   if (name === 'plugins') loadPlugins();
+  // 破甲自动记忆实时刷新：进入设置页立即拉一次，期间 4 秒轮询（仅页面可见时请求）
+  if (name === 'settings') { loadPJStatus(); startPJStatusAuto(); }
+  else stopPJStatusAuto();
+}
+
+// 破甲状态/自动记忆轮询（api/panel/pj/status 很轻，4s 一拉；离开设置页即停）
+let pjStatusTimer = null;
+function stopPJStatusAuto() {
+  if (pjStatusTimer) { clearInterval(pjStatusTimer); pjStatusTimer = null; }
+}
+function startPJStatusAuto() {
+  stopPJStatusAuto();
+  pjStatusTimer = setInterval(() => {
+    if ($('#page-settings')?.classList.contains('active')) loadPJStatus();
+  }, 4000);
 }
 $$('.nav-item').forEach(item => {
   item.addEventListener('click', () => showPage(item.dataset.page));
@@ -2131,10 +2146,14 @@ async function loadPJStatus() {
 }
 
 // renderPJAutoTable 自动记忆表格：与「可用模型」同款 mtable 样式、通栏卡片布局，
-// 顶栏带计数徽章，每行带单独「清除」。
+// 顶栏带计数徽章，每行带单独「清除」。内容无变化时不重渲染（轮询防闪烁）。
+let pjAutoSig = '';
 function renderPJAutoTable(auto) {
   const tbl = $('#pjAutoTbl');
   if (!tbl) return;
+  const sig = JSON.stringify(auto || {});
+  if (sig === pjAutoSig) return;
+  pjAutoSig = sig;
   const entries = Object.entries(auto || {});
   const cnt = $('#pjAutoCount');
   if (cnt) cnt.textContent = entries.length;
@@ -2833,6 +2852,22 @@ function renderShareCreate() {
     } catch (e) { toast(e.message, true); }
   });
 }
+
+/* ───────────────────────── theme ───────────────────────── */
+// 深色（默认）/浅色/新年三款；通过 html[data-theme] 切换 CSS 变量，localStorage 持久化
+const THEME_KEY = 'th_theme';
+function applyTheme(th) {
+  document.documentElement.dataset.theme = th;
+  try { localStorage.setItem(THEME_KEY, th); } catch (_) {}
+  const sel = $('#themeSel');
+  if (sel) sel.value = th;
+}
+{
+  let th = 'dark';
+  try { th = localStorage.getItem(THEME_KEY) || 'dark'; } catch (_) {}
+  applyTheme(th);
+}
+$('#themeSel').addEventListener('change', e => applyTheme(e.target.value));
 
 /* ───────────────────────── language ───────────────────────── */
 $('#langSel').addEventListener('change', e => {

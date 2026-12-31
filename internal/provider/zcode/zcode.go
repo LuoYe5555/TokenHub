@@ -19,7 +19,7 @@ import (
 	"tokenhub/internal/winproc"
 )
 
-const appVersionFallback = "4.0.0"
+const appVersionFallback = "4.2.1" // 客户端更新后手动跟平（2026-12-31 实测 ZCode.exe ProductVersion）
 
 var (
 	appVerOnce   sync.Once
@@ -232,7 +232,7 @@ func deviceMid(acct *store.Account) string {
 
 // planToken 对话/领取用 token（zcodejwttoken 优先）。
 func (p *Provider) planToken(acct *store.Account) (string, error) {
-	if t := strings.TrimSpace(acct.AccessToken); t != "" {
+	if t := strings.TrimSpace(acct.AccessToken); t != "" && !strings.HasPrefix(t, "enc:") {
 		return t, nil
 	}
 	secret := DefaultSecret(localHome())
@@ -247,7 +247,8 @@ func (p *Provider) quotaTokens(acct *store.Account) []string {
 	var out []string
 	add := func(t string) {
 		t = strings.TrimSpace(t)
-		if len(t) > 20 {
+		// enc: 开头 = 解密失败的密文残片，绝不能当 token 发出去
+		if len(t) > 20 && !strings.HasPrefix(t, "enc:") {
 			for _, e := range out {
 				if e == t {
 					return
@@ -311,6 +312,12 @@ func (p *Provider) SyncFromLocal(acct *store.Account) error {
 	l := creds.ToAccount()
 	if l == nil {
 		return provider.Err(provider.KindAuth, 0, "本机 ZCode 未登录（凭据为空）")
+	}
+	// 护栏：解密失败的密文残片（enc: 开头）绝不能盖进账号——2027-01-01 客户端
+	// 升级 enc:v2 时曾把密文当 token 灌入，导致额度/对话静默失败
+	if strings.HasPrefix(l.AccessToken, "enc:") {
+		return provider.Err(provider.KindAuth, 0,
+			"本机凭据解密失败（客户端可能又升级了加密格式），为防污染不覆盖账号")
 	}
 	if acct.UID != "" && l.UID != "" && l.UID != acct.UID {
 		return provider.Err(provider.KindAuth, 0,
@@ -779,6 +786,7 @@ type ClaimPlanInfo struct {
 	Description string   `json:"description,omitempty"`
 	Priority    float64  `json:"priority"`
 	Grants      []string `json:"grants,omitempty"`
+	CampaignID  string   `json:"campaignId,omitempty"` // 来自营销横幅（marketing/touch）时携带
 }
 
 // pendingClaim 自动领取时撞到验证码的活动待办（等人工滑块后领取）。
@@ -863,6 +871,11 @@ func (p *Provider) Checkin(ctx context.Context, acct *store.Account) (bool, stri
 			continue
 		}
 		p.ClearPendingClaim(acct.ID, plan.PlanID)
+		if plan.CampaignID != "" {
+			// 营销横幅活动：对齐客户端上报 confirm（服务器不再重复下发该横幅）。
+			// 失败不影响领取结果。
+			go p.reportCampaign(context.Background(), acct, plan.CampaignID)
+		}
 		if already {
 			msgs = append(msgs, fmt.Sprintf("%s 已领取过", res))
 			continue
@@ -933,6 +946,20 @@ func (p *Provider) ClaimPlans(ctx context.Context, acct *store.Account) ([]Claim
 		}
 		list = append(list, info)
 	}
+	// 营销横幅活动（NEW YEAR 等）：不走 preview 列表，plan_id 藏在
+	// marketing/touch 横幅按钮的 claim_zcode_plan 动作里（2026-12-31 实测）。
+	for _, mc := range p.marketingClaims(ctx, acct) {
+		dup := false
+		for _, ex := range list {
+			if ex.PlanID == mc.PlanID {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			list = append(list, mc)
+		}
+	}
 	// priority 高的排前
 	for i := 1; i < len(list); i++ {
 		for j := i; j > 0 && list[j].Priority > list[j-1].Priority; j-- {
@@ -940,6 +967,109 @@ func (p *Provider) ClaimPlans(ctx context.Context, acct *store.Account) ([]Claim
 		}
 	}
 	return list, nil
+}
+
+// marketingClaims 扫营销横幅接口里的「领取套餐」按钮。
+// 客户端流程：GET /api/v1/marketing/touch → deliveries[]（banner/popup，按钮
+// action.type == "claim_zcode_plan" 且 args.plan_id）→ 点按钮调 billing/claim。
+// 运营活动（如 2026 NEW YEAR 100M GLM-5.4）只从这里下发，preview 列表不含。
+func (p *Provider) marketingClaims(ctx context.Context, acct *store.Account) []ClaimPlanInfo {
+	pc := p.cfg.PC(store.PZCode)
+	token, err := p.planToken(acct)
+	if err != nil {
+		return nil
+	}
+	h := map[string]string{
+		"X-Device-Mid":        deviceMid(acct),
+		"X-Client-Language":   "zh-CN",
+		"X-ZCode-App-Version": appVersion(),
+		"Authorization":       "Bearer " + token,
+		"Accept":              "application/json",
+	}
+	url := apiBase(pc) + "/api/v1/marketing/touch?seq=1"
+	var out map[string]any
+	if _, err := httpx.DoJSON(ctx, "GET", url, h, nil, &out, 20*time.Second); err != nil {
+		return nil
+	}
+	if codeOf(out) != 0 {
+		return nil
+	}
+	data, _ := out["data"].(map[string]any)
+	dels, _ := data["deliveries"].([]any)
+
+	var list []ClaimPlanInfo
+	seen := map[string]bool{}
+	// 递归扫：按钮可能出现在 banner/popup 的 buttons 或 success_popup 里，形状会漂移，
+	// 按字段语义找（campaign_id 归属当前 delivery，title 取 banner/popup 标题）。
+	var walk func(v any, campID, title string)
+	walk = func(v any, campID, title string) {
+		switch t := v.(type) {
+		case map[string]any:
+			if cid, ok := t["campaign_id"].(string); ok && cid != "" {
+				campID = cid
+			}
+			if tt := t["title"]; tt != nil && title == "" {
+				title = richText(tt)
+			}
+			if act, ok := t["type"].(string); ok && act == "claim_zcode_plan" {
+				args, _ := t["args"].(map[string]any)
+				pid, _ := args["plan_id"].(string)
+				if pid != "" && !seen[pid] {
+					seen[pid] = true
+					name := title
+					if name == "" {
+						name = "营销活动"
+					}
+					list = append(list, ClaimPlanInfo{PlanID: pid, Name: name, CampaignID: campID})
+				}
+			}
+			for _, vv := range t {
+				walk(vv, campID, title)
+			}
+		case []any:
+			for _, vv := range t {
+				walk(vv, campID, title)
+			}
+		}
+	}
+	for _, d := range dels {
+		walk(d, "", "")
+	}
+	return list
+}
+
+// reportCampaign 对齐客户端的横幅确认上报（confirm/cancel），失败静默。
+func (p *Provider) reportCampaign(ctx context.Context, acct *store.Account, campaignID string) {
+	pc := p.cfg.PC(store.PZCode)
+	token, err := p.planToken(acct)
+	if err != nil {
+		return
+	}
+	h := map[string]string{
+		"X-Device-Mid":        deviceMid(acct),
+		"X-Client-Language":   "zh-CN",
+		"X-ZCode-App-Version": appVersion(),
+		"Authorization":       "Bearer " + token,
+		"Content-Type":        "application/json",
+		"Accept":              "application/json",
+	}
+	body := map[string]any{"campaign_id": campaignID, "action_type": "confirm"}
+	var out map[string]any
+	url := apiBase(pc) + "/api/v1/marketing/touch/action"
+	_, _ = httpx.DoJSON(ctx, "POST", url, h, body, &out, 15*time.Second)
+}
+
+// richText 营销文案字段（字符串或 {text:...} 结构）取纯文本。
+func richText(v any) string {
+	switch t := v.(type) {
+	case string:
+		return strings.TrimSpace(t)
+	case map[string]any:
+		if s, ok := t["text"].(string); ok {
+			return strings.TrimSpace(s)
+		}
+	}
+	return ""
 }
 
 // ClaimResult 领取结果。

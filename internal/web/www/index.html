@@ -12,6 +12,59 @@
   --accent2:#6ea1ff; --green:#3ad98a; --amber:#f2b544; --red:#f36c6c;
   --radius:12px; --mono:'Cascadia Mono',Consolas,'Courier New',monospace;
 }
+/* ── 主题（默认深色；切换通过 html[data-theme] 覆盖变量） ── */
+html[data-theme="light"]{
+  --bg:#eef1f6; --panel:#ffffff; --card:#ffffff; --card2:#eef2f8;
+  --border:#d9e0ea; --text:#1b2432; --muted:#5c6879; --accent:#3d7bff;
+  --accent2:#1f5edb; --green:#0ea15e; --amber:#c07f00; --red:#d64545;
+}
+/* 新年款：红金搭配——金色做交互主色（按钮/开关/焦点），红色留给节日装饰和错误，
+   避免「红上叠红」发闷；配色取朱漆+鎏金 */
+html[data-theme="newyear"]{
+  --bg:#1c0b0d; --panel:#261014; --card:#2f1518; --card2:#3b1a1e;
+  --border:#5a2a30; --text:#ffefd9; --muted:#d2a28f; --accent:#f0b23e;
+  --accent2:#ffd06e; --green:#46e08c; --amber:#ffc555; --red:#ff6b5e;
+}
+/* Logo：鎏金渐变字，"Hub" 收尾一抹朱红 */
+html[data-theme="newyear"] .logo .name{
+  background:linear-gradient(92deg,#ffe08d,#f0b23e 58%,#ff8a5c);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+html[data-theme="newyear"] .logo .name span{-webkit-text-fill-color:#ff6a5e;color:#ff6a5e}
+/* 金色主按钮上白字对比不够，改深字 */
+html[data-theme="newyear"] button.primary{color:#3a1508}
+html[data-theme="newyear"] .badge.acc{border-color:rgba(240,178,62,.45)}
+/* 选中导航：朱红渐变底 + 金描边 */
+html[data-theme="newyear"] .nav-item.active{
+  background:linear-gradient(90deg,rgba(227,64,54,.35),rgba(240,178,62,.08));
+  border-color:rgba(240,178,62,.5); color:#ffe9c9;
+}
+html[data-theme="newyear"] #sidebar{position:relative;border-right-color:rgba(240,178,62,.16)}
+/* 卡片：顶部一线鎏金内衬 */
+html[data-theme="newyear"] .card{box-shadow:inset 0 1px 0 rgba(240,178,62,.13)}
+/* 灯笼一对挂在侧栏顶部，轻轻摇摆 */
+html[data-theme="newyear"] #sidebar::before{
+  content:'🏮'; position:absolute; top:-3px; right:14px; font-size:25px; z-index:5;
+  transform-origin:top center; animation:nySwing 3.4s ease-in-out infinite; pointer-events:none;
+}
+html[data-theme="newyear"] #sidebar::after{
+  content:'🏮'; position:absolute; top:7px; right:48px; font-size:17px; opacity:.85; z-index:5;
+  transform-origin:top center; animation:nySwing 4.1s ease-in-out .6s infinite reverse; pointer-events:none;
+}
+@keyframes nySwing{0%,100%{transform:rotate(4deg)}50%{transform:rotate(-4deg)}}
+/* 角部暖光晕 + 右下角「福」字水印（pointer-events:none 不挡交互） */
+html[data-theme="newyear"] body::before{
+  content:'福'; position:fixed; right:-30px; bottom:-52px; font-size:250px; font-weight:900;
+  font-family:'KaiTi','STKaiti','SimSun',serif; line-height:1; z-index:1;
+  color:rgba(255,116,80,.065); transform:rotate(-10deg); pointer-events:none; user-select:none;
+}
+html[data-theme="newyear"] body::after{
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:1;
+  background:radial-gradient(700px 360px at 100% 0%,rgba(255,84,64,.14),transparent 62%),
+             radial-gradient(560px 300px at 0% 100%,rgba(240,178,62,.10),transparent 62%);
+}
+/* 插件界面暂时隐藏（代码保留：恢复时删掉本行即可） */
+.nav-item[data-page="plugins"],#page-plugins{display:none!important}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{
@@ -253,6 +306,14 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <div class="nav-item" data-page="settings" data-page-node-id="JawgsrOJPD6dYNMXEpmzQ1"><span class="ico" data-page-node-id="k70m3J95Dk4y87IKlkiNLt">⚙️</span><span data-i18n="nav_settings" data-page-node-id="SOeFStMBllOHv0sCyvwvjz"></span></div>
   </nav>
   <div class="side-foot" data-page-node-id="g7Q5pgBNHPxKFDVIJGpMKp">
+    <div class="lang-row">
+      <span>🎨</span>
+      <select id="themeSel">
+        <option value="dark">🌙 深色</option>
+        <option value="light">☀️ 浅色</option>
+        <option value="newyear">🧧 新年</option>
+      </select>
+    </div>
     <div class="lang-row" data-page-node-id="dFRJPX56IZAvMWyA602tIl">
       <span data-page-node-id="STtAW91a2Mi3bPD4M0LD4j">🌐</span>
       <select id="langSel" data-page-node-id="927kj9zf5pyaJnD4CrjgKz">

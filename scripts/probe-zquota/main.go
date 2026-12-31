@@ -79,7 +79,6 @@ func main() {
 
 	cfg, _ := config.Load(dataDir)
 	prov := zcode.New(cfg)
-	_ = prov
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -88,6 +87,10 @@ func main() {
 	if ver == "" {
 		ver = "3.14.3"
 	}
+	if ev := os.Getenv("ZPROBE_VER"); ev != "" {
+		ver = ev // 手动指定版本（沙箱禁 reg.exe 时用）
+	}
+	fmt.Println("app_version:", ver)
 	_ = ver
 
 	out := map[string]any{}
@@ -108,6 +111,22 @@ func main() {
 		get(fmt.Sprintf("billing_balance[%d]", i), fmt.Sprintf("https://zcode.z.ai/api/v1/zcode-plan/billing/balance?app_version=%s", ver), h)
 		get(fmt.Sprintf("billing_current[%d]", i), fmt.Sprintf("https://zcode.z.ai/api/v1/zcode-plan/billing/current?app_version=%s", ver), h)
 		get(fmt.Sprintf("billing_preview[%d]", i), fmt.Sprintf("https://zcode.z.ai/api/v1/zcode-plan/billing/preview?app_version=%s&platform=%s", ver, "windows-x64"), h)
+		// 营销横幅/活动快照（NEW YEAR 活动走这里）
+		mh := map[string]string{
+			"X-Device-Mid":        acct.ExtraGet(store.ExtraZCodeDeviceMid),
+			"X-Client-Language":   "zh-CN",
+			"X-ZCode-App-Version": ver,
+			"Authorization":       "Bearer " + t,
+			"Accept":              "application/json",
+		}
+		get(fmt.Sprintf("marketing_touch[%d]", i), "https://zcode.z.ai/api/v1/marketing/touch?seq=1", mh)
+	}
+
+	// ── 端到端：TokenHub 真实的可领取列表（preview + 营销横幅合并结果）──
+	if plans, err := prov.ClaimPlans(ctx, acct); err != nil {
+		out["claim_plans"] = map[string]any{"error": err.Error()}
+	} else {
+		out["claim_plans"] = plans
 	}
 
 	// ── 最小对话请求（复刻 Chat 路径）──
@@ -229,11 +248,15 @@ func bigmodelHeaders(token string) map[string]string {
 }
 
 func billingHeaders(token, deviceMid string) map[string]string {
+	ver := zcode.AppVersion()
+	if ver == "" {
+		ver = "3.14.3"
+	}
 	h := map[string]string{
-		"User-Agent":          "ZCode/3.14.3",
+		"User-Agent":          fmt.Sprintf("ZCode/%s", ver),
 		"HTTP-Referer":        "https://zcode.z.ai",
 		"X-Title":             "Z Code@electron",
-		"X-ZCode-App-Version": "3.14.3",
+		"X-ZCode-App-Version": ver,
 		"X-Platform":          "windows-x64",
 		"X-Release-Channel":   "stable",
 		"X-Client-Language":   "zh-CN",

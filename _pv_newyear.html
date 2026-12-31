@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="newyear">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TokenHub</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{
+  --bg:#0e1014; --panel:#14171d; --card:#191d26; --card2:#1f2430;
+  --border:#272d3a; --text:#e7eaf0; --muted:#98a1b3; --accent:#4f8cff;
+  --accent2:#6ea1ff; --green:#3ad98a; --amber:#f2b544; --red:#f36c6c;
+  --radius:12px; --mono:'Cascadia Mono',Consolas,'Courier New',monospace;
+}
+/* ── 主题（默认深色；切换通过 html[data-theme] 覆盖变量） ── */
+html[data-theme="light"]{
+  --bg:#eef1f6; --panel:#ffffff; --card:#ffffff; --card2:#eef2f8;
+  --border:#d9e0ea; --text:#1b2432; --muted:#5c6879; --accent:#3d7bff;
+  --accent2:#1f5edb; --green:#0ea15e; --amber:#c07f00; --red:#d64545;
+}
+/* 新年款：红金搭配——金色做交互主色（按钮/开关/焦点），红色留给节日装饰和错误，
+   避免「红上叠红」发闷；配色取朱漆+鎏金 */
+html[data-theme="newyear"]{
+  --bg:#1c0b0d; --panel:#261014; --card:#2f1518; --card2:#3b1a1e;
+  --border:#5a2a30; --text:#ffefd9; --muted:#d2a28f; --accent:#f0b23e;
+  --accent2:#ffd06e; --green:#46e08c; --amber:#ffc555; --red:#ff6b5e;
+}
+/* Logo：鎏金渐变字，"Hub" 收尾一抹朱红 */
+html[data-theme="newyear"] .logo .name{
+  background:linear-gradient(92deg,#ffe08d,#f0b23e 58%,#ff8a5c);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+html[data-theme="newyear"] .logo .name span{-webkit-text-fill-color:#ff6a5e;color:#ff6a5e}
+/* 金色主按钮上白字对比不够，改深字 */
+html[data-theme="newyear"] button.primary{color:#3a1508}
+html[data-theme="newyear"] .badge.acc{border-color:rgba(240,178,62,.45)}
+/* 选中导航：朱红渐变底 + 金描边 */
+html[data-theme="newyear"] .nav-item.active{
+  background:linear-gradient(90deg,rgba(227,64,54,.35),rgba(240,178,62,.08));
+  border-color:rgba(240,178,62,.5); color:#ffe9c9;
+}
+html[data-theme="newyear"] #sidebar{position:relative;border-right-color:rgba(240,178,62,.16)}
+/* 卡片：顶部一线鎏金内衬 */
+html[data-theme="newyear"] .card{box-shadow:inset 0 1px 0 rgba(240,178,62,.13)}
+/* 灯笼一对挂在侧栏顶部，轻轻摇摆 */
+html[data-theme="newyear"] #sidebar::before{
+  content:'🏮'; position:absolute; top:-3px; right:14px; font-size:25px; z-index:5;
+  transform-origin:top center; animation:nySwing 3.4s ease-in-out infinite; pointer-events:none;
+}
+html[data-theme="newyear"] #sidebar::after{
+  content:'🏮'; position:absolute; top:7px; right:48px; font-size:17px; opacity:.85; z-index:5;
+  transform-origin:top center; animation:nySwing 4.1s ease-in-out .6s infinite reverse; pointer-events:none;
+}
+@keyframes nySwing{0%,100%{transform:rotate(4deg)}50%{transform:rotate(-4deg)}}
+/* 角部暖光晕 + 右下角「福」字水印（pointer-events:none 不挡交互） */
+html[data-theme="newyear"] body::before{
+  content:'福'; position:fixed; right:-30px; bottom:-52px; font-size:250px; font-weight:900;
+  font-family:'KaiTi','STKaiti','SimSun',serif; line-height:1; z-index:1;
+  color:rgba(255,116,80,.065); transform:rotate(-10deg); pointer-events:none; user-select:none;
+}
+html[data-theme="newyear"] body::after{
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:1;
+  background:radial-gradient(700px 360px at 100% 0%,rgba(255,84,64,.14),transparent 62%),
+             radial-gradient(560px 300px at 0% 100%,rgba(240,178,62,.10),transparent 62%);
+}
+/* 插件界面暂时隐藏（代码保留：恢复时删掉本行即可） */
+.nav-item[data-page="plugins"],#page-plugins{display:none!important}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:'Segoe UI','Microsoft YaHei UI','Microsoft YaHei',system-ui,-apple-system,sans-serif;
+  font-size:14px; line-height:1.55; display:flex; overflow:hidden;
+  -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+  text-rendering:optimizeLegibility; font-synthesis-weight:none;
+}
+/* ── 侧栏 ── */
+#sidebar{
+  width:216px; min-width:216px; background:var(--panel); border-right:1px solid var(--border);
+  display:flex; flex-direction:column; padding:16px 12px; gap:4px;
+}
+.logo{display:flex;align-items:center;gap:10px;padding:6px 10px 18px}
+.logo img{width:30px;height:30px;border-radius:8px}
+.logo .name{font-size:17px;font-weight:700;letter-spacing:.3px}
+.logo .name span{color:var(--accent)}
+nav{display:flex;flex-direction:column;gap:2px;flex:1}
+.nav-item{
+  display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;
+  color:var(--muted);cursor:pointer;user-select:none;font-weight:500;border:1px solid transparent;
+}
+.nav-item:hover{color:var(--text);background:var(--card)}
+.nav-item.active{color:var(--text);background:var(--card2);border-color:var(--border)}
+.nav-item .ico{width:18px;text-align:center}
+.side-foot{border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:8px}
+.lang-row{display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);font-size:12px}
+select,input[type=text],input[type=password],input[type=number],textarea{
+  background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;
+  padding:7px 10px;font-size:13px;outline:none;width:100%;
+}
+select:focus,input:focus,textarea:focus{border-color:var(--accent)}
+select{cursor:pointer}
+.ver{padding:0 10px;color:var(--muted);font-size:11px}
+/* ── 主区 ── */
+#main{flex:1;overflow-y:auto;padding:26px 30px 60px}
+.page{display:none;max-width:1060px;margin:0 auto}
+.page.active{display:block}
+h1{font-size:20px;margin-bottom:4px}
+.sub{color:var(--muted);margin-bottom:20px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+.grid{display:grid;gap:12px}
+.grid.c3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.stat .label{color:var(--muted);font-size:12px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+.stat .num{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .num small{font-size:12px;color:var(--muted);font-weight:400;margin-left:4px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.dot.on{background:var(--green)} .dot.off{background:var(--muted)}
+.pico{width:20px;height:20px;border-radius:6px;vertical-align:-4px;margin-right:2px;object-fit:cover}
+.pver{font-size:11px;font-weight:400;color:var(--muted);opacity:.85;margin-left:6px;border:1px solid var(--line,#2a2f3a);border-radius:8px;padding:0 6px;line-height:16px}
+h2 .pico{width:22px;height:22px;border-radius:7px;vertical-align:-5px;object-fit:cover}
+/* 按钮 */
+button{
+  background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:8px;
+  padding:7px 14px;font-size:13px;cursor:pointer;transition:background .15s,border-color .15s;
+}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.primary:hover{background:var(--accent2)}
+button.danger:hover{border-color:var(--red);color:var(--red)}
+button.ghost{background:transparent}
+button.sm{padding:4px 10px;font-size:12px;border-radius:7px}
+button:disabled{opacity:.5;cursor:not-allowed}
+/* 账号卡片 */
+.acct{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;background:var(--card);
+  border:1px solid var(--border);border-radius:var(--radius);margin-bottom:10px;flex-wrap:wrap}
+.acct .avatar{width:38px;height:38px;border-radius:10px;background:var(--card2);
+  display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;color:var(--accent2)}
+.acct .info{flex:1;min-width:230px}
+.acct .name{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.acct .meta{color:var(--muted);font-size:12px;margin-top:4px;display:flex;gap:12px;flex-wrap:wrap}
+.badge{font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid var(--border);color:var(--muted)}
+.badge.ok{color:var(--green);border-color:rgba(58,217,138,.4)}
+.badge.warn{color:var(--amber);border-color:rgba(242,181,68,.4)}
+.badge.err{color:var(--red);border-color:rgba(243,108,108,.4)}
+.badge.acc{color:var(--accent2);border-color:rgba(79,140,255,.4)}
+.quota{margin-top:8px}
+.quota .bar{height:6px;background:var(--card2);border-radius:4px;overflow:hidden;margin-top:4px}
+.quota .bar i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.quota .txt{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:2px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+/* section */
+.sec{margin-bottom:26px}
+.sec-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.sec-head h2{font-size:16px;display:flex;align-items:center;gap:8px}
+/* 模态 */
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:50}
+.modal-mask.show{display:flex}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:14px;width:560px;max-width:92vw;
+  max-height:86vh;overflow-y:auto;padding:20px 22px}
+.modal h3{margin-bottom:14px;font-size:16px}
+.modal .field{margin-bottom:12px}
+.modal label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+.modal .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.hint{font-size:12px;color:var(--muted);line-height:1.6;margin:8px 0}
+.pill-steps{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.pill-steps .step{background:var(--card);border:1px solid var(--border);border-radius:9px;padding:10px 12px;font-size:13px;line-height:1.55}
+.pill-steps .step b{color:var(--accent2)}
+/* API 页 */
+.codebox{background:#0c0e12;border:1px solid var(--border);border-radius:9px;padding:12px 14px;
+  font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;word-break:break-all;color:#c9d4e8;position:relative}
+.codebox .copy{position:absolute;top:8px;right:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{font-family:var(--mono);font-size:12px;background:var(--card2);border:1px solid var(--border);
+  border-radius:6px;padding:3px 8px;color:var(--muted)}
+.chip b{color:var(--text);font-weight:600}
+/* 可用模型分组 */
+#modelChips{display:block}
+.mtoolbar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.msearch{max-width:240px;background:var(--card2);border:1px solid var(--border);border-radius:7px;padding:6px 10px;font-size:12.5px}
+.msearch::placeholder{color:var(--muted)}
+.mcount{font-size:12px;color:var(--muted)}
+.mgroup{border:1px solid var(--border);border-radius:9px;background:var(--card2);margin-bottom:8px;overflow:hidden}
+.mgroup:last-child{margin-bottom:0}
+.mgroup-head{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;user-select:none;transition:background .15s}
+.mgroup-head:hover{background:rgba(255,255,255,.045)}
+.mgroup-head b{font-size:13px}
+.mgroup-head .mtri{font-size:10px;opacity:.7;transition:transform .15s;line-height:1}
+.mgroup.open .mgroup-head .mtri{transform:rotate(180deg)}
+.mgroup-body{display:none;border-top:1px solid var(--border)}
+.mgroup.open .mgroup-body{display:block}
+.mchip{cursor:pointer;transition:border-color .15s}
+.mchip:hover{border-color:var(--accent)}
+/* 可用模型表格 */
+.mtable{width:100%;border-collapse:collapse;font-size:12.5px}
+.mtable th{font-size:11.5px;font-weight:600;color:var(--muted);text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap;user-select:none;letter-spacing:.02em}
+.mtable th.mt-c{text-align:center;width:52px}
+.mtable th.mt-r{text-align:right}
+.mtable th.mt-tags{text-align:left}
+.mtable td{padding:6px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+.mtable tbody tr{cursor:pointer;transition:background .12s}
+.mtable tbody tr:last-child td{border-bottom:none}
+.mtable tbody tr:hover{background:rgba(127,127,127,.1)}
+.mt-name{min-width:200px}
+.mt-name b{display:block;font-weight:600;letter-spacing:.2px}
+.mt-name .mid{display:block;font-size:11px;color:var(--muted);font-family:var(--mono);opacity:.85}
+.mt-c{text-align:center;width:52px;white-space:nowrap}
+.mt-r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mt-tags{white-space:nowrap}
+.mok{color:var(--accent);font-weight:700}
+.mno{color:var(--muted);opacity:.65}
+.mtag{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid;line-height:1.6;white-space:nowrap}
+.mmul{font-size:12px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+/* 破甲自动记忆表格（复用 mtable；通栏卡片，同「可用模型」分组观感） */
+.pj-auto-block{border:1px solid var(--border);border-radius:9px;background:var(--card2);margin:2px 0 12px;overflow:hidden}
+.pj-auto-head{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--border)}
+.pj-auto-head b{font-size:13px}
+.pj-mtable tbody tr{cursor:default}
+.pj-mtable td{padding:6px 12px}
+.pj-mtable th:first-child,.pj-mtable td:first-child{padding-left:12px}
+.pj-td-strat{width:220px}
+.pj-strat{font-family:var(--mono);font-size:11.5px;opacity:.85}
+#pjAutoTbl .empty{display:block;padding:14px 12px}
+.keyline{display:flex;gap:8px;align-items:center}
+.keyline input{font-family:var(--mono)}
+.fmt-row{display:flex;gap:8px;align-items:center;margin-top:8px}
+.fmt-row select{flex:none;max-width:250px;font-size:12px}
+.fmt-row input{flex:1;font-family:var(--mono);font-size:12px}
+.utable{width:100%;border-collapse:collapse;font-size:12.5px}
+.utable th{color:var(--muted);text-align:left;font-weight:500;padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+.utable td{padding:7px 8px;border-bottom:1px dashed var(--border);white-space:nowrap;vertical-align:top;line-height:1.5}
+.utable tr:last-child td{border-bottom:none}
+/* 日志 */
+#page-logs{max-width:none}
+#logsBox{background:#0c0e12;border:1px solid var(--border);border-radius:var(--radius);
+  padding:12px;height:calc(100vh - 235px);min-height:360px;overflow-y:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7}
+#logsBox .l{display:flex;gap:10px;align-items:flex-start}
+#logsBox .t{color:#6e7889;flex:0 0 148px;white-space:nowrap}
+#logsBox .tag{color:var(--accent2);flex:0 0 88px;white-space:nowrap}
+#logsBox .lv-warn{color:var(--amber)} #logsBox .lv-error{color:var(--red)} #logsBox .lv-info{color:#a7b2c5}
+#logsBox .m{flex:1;min-width:0;white-space:pre-wrap;word-break:break-all;color:#c9d4e8}
+/* toast */
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--card2);
+  border:1px solid var(--border);border-radius:10px;padding:10px 18px;display:none;z-index:99;font-size:13px}
+#toast.show{display:block}
+.empty{color:var(--muted);text-align:center;padding:30px 0;font-size:13px}
+.tabs-mini{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs-mini button{border-radius:8px}
+.tabs-mini button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.setting-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--border);min-width:0}
+.setting-row:last-child{border-bottom:none}
+.setting-row>*:first-child{flex:1 1 auto;min-width:0}
+.setting-row .d{color:var(--muted);font-size:12px;margin-top:3px;line-height:1.5}
+.setting-row .ctl{width:240px;min-width:0;flex:0 1 240px;display:flex;align-items:center;gap:8px;justify-content:flex-end;min-width:0}
+.setting-row .ctl>select,.setting-row .ctl>input{width:100%;flex:1 1 auto;min-width:0;max-width:100%}
+.setting-row .ctl .keyline{flex:1 1 auto;min-width:0;max-width:100%}
+.setting-row .ctl .keyline input{flex:1 1 auto;min-width:0}
+.setting-row .ctl .keyline input[type=checkbox]{flex:none;width:auto}
+/* 设置行右侧控件：统一 240px 列宽，所有控件（含开关）从同一左端起排 */
+/* 宽控件（开关+下拉并排）用 .wide：右侧列自动加宽但不超过卡片，始终保持右对齐 */
+.setting-row.wide .ctl{width:auto;flex:0 1 420px;min-width:220px}
+.setting-row .ctl .grow{flex:1 1 auto;min-width:0}
+@media (max-width:820px){
+  .setting-row{flex-wrap:wrap;align-items:flex-start}
+  .setting-row .ctl,.setting-row.wide .ctl{width:100%;flex:1 1 100%;justify-content:flex-start}
+}
+.switch{position:relative;width:42px;height:24px;flex:none;display:inline-block;vertical-align:middle}
+.switch input{opacity:0;width:0;height:0}
+.switch i{position:absolute;inset:0;background:var(--card2);border:1px solid var(--border);border-radius:20px;cursor:pointer;transition:.2s}
+.switch i:before{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:var(--muted);top:3px;left:3px;transition:.2s}
+.switch input:checked+i{background:rgba(79,140,255,.25);border-color:var(--accent)}
+.switch input:checked+i:before{transform:translateX(18px);background:var(--accent)}
+/* 分享钥匙 */
+.share-item{border:1px solid var(--border);border-radius:9px;padding:12px 14px;margin-bottom:10px;background:var(--card2)}
+.share-item .head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:2px}
+.share-item .head .nm{font-weight:600;min-width:80px}
+.share-item .head .share-key{flex:1;min-width:220px;max-width:340px}
+.mono{font-family:var(--mono)}
+.muted{color:var(--muted)}
+/* 提供商配置行（钥匙条目 + 创建区共用网格） */
+.prow{display:grid;grid-template-columns:158px 42px 84px 110px 1fr max-content;gap:8px 12px;align-items:center;padding:9px 0;font-size:12.5px}
+.prow + .prow{border-top:1px dashed var(--border)}
+.prow .pvn{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .lbl{color:var(--muted);white-space:nowrap}
+.prow .used{color:var(--muted);white-space:nowrap;text-align:right;font-size:12px}
+.prow input[type=number],.prow input[type=text]{width:100%}
+.share-provs{border-top:1px dashed var(--border);margin-top:10px;padding-top:2px}
+#shareCreate .cname{color:var(--muted);font-size:12px;margin:12px 0 5px}
+#shareCreate .cfoot{display:flex;justify-content:flex-end;margin-top:10px}
+</style>
+</head>
+<body>
+<aside id="sidebar">
+  <div class="logo">
+    <img src="/favicon.svg" alt="TokenHub">
+    <div class="name">Token<span>Hub</span></div>
+  </div>
+  <nav>
+    <div class="nav-item active" data-page="dashboard"><span class="ico">📊</span><span >📊 总览></span></div>
+    <div class="nav-item" data-page="accounts"><span class="ico">👥</span><span >👥 账号></span></div>
+    <div class="nav-item" data-page="api"><span class="ico">🔌</span><span >🔌 API></span></div>
+    <div class="nav-item" data-page="usage"><span class="ico">📈</span><span >📈 用量></span></div>
+    <div class="nav-item" data-page="prices"><span class="ico">💰</span><span >💰 价格></span></div>
+    <div class="nav-item" data-page="logs"><span class="ico">📜</span><span >📜 日志></span></div>
+    <div class="nav-item" data-page="plugins"><span class="ico">🧩</span><span >🧩 插件></span></div>
+    <div class="nav-item" data-page="settings"><span class="ico">⚙️</span><span >⚙️ 设置></span></div>
+  </nav>
+  <div class="side-foot">
+    <div class="lang-row">
+      <span>🎨</span>
+      <select id="themeSel">
+        <option value="dark">🌙 深色</option>
+        <option value="light">☀️ 浅色</option>
+        <option value="newyear">🧧 新年</option>
+      </select>
+    </div>
+    <div class="lang-row">
+      <span>🌐</span>
+      <select id="langSel">
+        <option value="zh">简体中文</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+    <div class="ver" id="verLine">TokenHub</div>
+  </div>
+</aside>
+
+<main id="main">
+  <!-- 总览 -->
+  <section class="page active" id="page-dashboard">
+    <div class="spread">
+      <div><h1 >总览></h1><div class="sub" >TokenHub 运行状态></div></div>
+      <div class="row">
+        <button class="sm" id="btnRefreshQuotas" data-i18n="dash_refresh_quotas"></button>
+        <button class="sm" id="btnRefreshTokens" data-i18n="dash_refresh_tokens"></button>
+        <button class="sm" id="btnCheckinAll" data-i18n="dash_checkin_all"></button>
+      </div>
+    </div>
+    <div class="grid c3" id="provCards"></div>
+    <div class="sec" style="margin-top:22px">
+      <div class="sec-head"><h2 data-i18n="dash_quick_api"></h2></div>
+      <div class="card">
+        <div class="row" style="margin-bottom:10px">
+          <div style="min-width:250px;flex:1">
+            <div class="label" style="color:var(--muted);font-size:12px;margin-bottom:4px" data-i18n="api_base_url"></div>
+            <div class="keyline"><input type="text" id="dashBase" readonly><button class="sm" data-copy="dashBase">📋</button></div>
+          </div>
+          <div style="min-width:250px;flex:1">
+            <div class="label" style="color:var(--muted);font-size:12px;margin-bottom:4px">API Key</div>
+            <div class="keyline"><input type="password" id="dashKey" readonly><button class="sm" id="dashKeyEye">👁</button><button class="sm" data-copy="dashKey">📋</button></div>
+          </div>
+        </div>
+        <div class="hint" data-i18n="dash_api_hint"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 账号 -->
+  <section class="page" id="page-accounts">
+    <div class="spread">
+      <div><h1 data-i18n="acct_title"></h1><div class="sub" data-i18n="acct_sub"></div></div>
+    </div>
+    <div id="acctSections"></div>
+  </section>
+
+  <!-- API -->
+  <section class="page" id="page-api">
+    <div class="spread"><div><h1 data-i18n="api_title"></h1><div class="sub" data-i18n="api_sub"></div></div></div>
+    <div class="card" style="margin-bottom:14px">
+      <div style="margin-bottom:10px">
+        <div style="min-width:250px;flex:1">
+          <div class="label" style="color:var(--muted);font-size:12px;margin-bottom:4px" data-i18n="api_base_url"></div>
+          <div class="keyline"><input type="text" id="apiBase" readonly><button class="sm" data-copy="apiBase">📋</button></div>
+          <div class="fmt-row">
+            <select id="apiFmtSel"></select>
+            <input type="text" id="apiFmtURL" readonly>
+            <button class="sm" data-copy="apiFmtURL">📋</button>
+          </div>
+        </div>
+      </div>
+      <div style="margin-bottom:10px">
+        <div style="min-width:250px;flex:1">
+          <div class="label" style="color:var(--muted);font-size:12px;margin-bottom:4px">API Key</div>
+          <div class="fmt-row" style="margin-top:0">
+            <select id="apiKeyFmtSel"></select>
+            <input type="password" id="apiKeyInput" readonly>
+            <button class="sm" id="apiKeyEye">👁</button>
+            <button class="sm" data-copy="apiKeyInput">📋</button>
+          </div>
+        </div>
+      </div>
+      <div class="hint" data-i18n="api_compat"></div>
+    </div>
+    <!-- 局域网分享 -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="row" style="margin-bottom:10px">
+        <div style="min-width:250px;flex:1">
+          <div class="label" style="color:var(--muted);font-size:12px;margin-bottom:4px" data-i18n="lan_label"></div>
+          <div class="keyline"><input type="text" id="lanBase" readonly><button class="sm" data-copy="lanBase">📋</button></div>
+          <div class="fmt-row">
+            <select id="lanFmtSel"></select>
+            <input type="text" id="lanFmtURL" readonly>
+            <button class="sm" data-copy="lanFmtURL">📋</button>
+          </div>
+        </div>
+      </div>
+      <div class="hint" id="lanHint"></div>
+    </div>
+    <!-- 公网分享 -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="row" style="margin-bottom:10px">
+        <div style="min-width:250px;flex:1">
+          <div class="label" style="color:var(--muted);font-size:12px;margin-bottom:4px" data-i18n="pub_label"></div>
+          <div class="keyline"><input type="text" id="pubURL" readonly><button class="sm" data-copy="pubURL">📋</button></div>
+        </div>
+        <button class="primary" id="btnPubToggle" style="flex:none"></button>
+      </div>
+      <div class="fmt-row">
+        <select id="pubFmtSel"></select>
+        <input type="text" id="pubFmtURL" readonly>
+        <button class="sm" data-copy="pubFmtURL">📋</button>
+      </div>
+      <div class="hint" id="pubStatus"></div>
+      <div class="hint" data-i18n="pub_hint"></div>
+    </div>
+    <!-- 分享钥匙 -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="sec-head"><h2 data-i18n="share_title"></h2></div>
+      <div class="hint" data-i18n="share_hint"></div>
+      <div id="shareList"></div>
+      <div id="shareCreate"></div>
+    </div>
+    <div class="card">
+      <div class="tabs-mini" id="exTabs">
+        <button data-ex="curl" class="on">curl</button>
+        <button data-ex="cherry">Cherry Studio</button>
+        <button data-ex="claude">Claude Code</button>
+        <button data-ex="cline">Cline / Roo Code</button>
+        <button data-ex="sdk">OpenAI SDK</button>
+        <button data-ex="anthropic">Anthropic SDK</button>
+      </div>
+      <div class="codebox" id="exBox"></div>
+    </div>
+    <div class="sec" style="margin-top:14px">
+      <div class="sec-head"><h2 data-i18n="api_models"></h2><button class="sm" id="btnReloadModels" data-i18n="reload"></button></div>
+      <div class="card"><div class="chips" id="modelChips"></div></div>
+    </div>
+  </section>
+
+  <!-- 用量 -->
+  <section class="page" id="page-usage">
+    <div class="spread"><div><h1 data-i18n="usage_title"></h1><div class="sub" data-i18n="usage_sub"></div></div>
+      <button class="sm" id="btnReloadUsage" data-i18n="usage_reload"></button>
+    </div>
+    <div class="row" id="usageCards" style="gap:12px;margin-bottom:14px;align-items:stretch"></div>
+    <!-- 用量日志（趋势+环形图）：紧随今日 tokens -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="sec-head"><h2 data-i18n="usage_log_title"></h2></div>
+      <div class="hint" data-i18n="usage_hint"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 6px">
+        <div style="font-size:13px;font-weight:600" data-i18n="usage_stats"></div>
+        <div style="display:flex;gap:6px">
+          <button class="sm" id="usRange7"></button>
+          <button class="sm" id="usRange30"></button>
+          <button class="sm" id="usRangeAll"></button>
+        </div>
+      </div>
+      <div id="usTrend" style="margin-bottom:6px"></div>
+      <div id="usDonut" style="margin-bottom:10px"></div>
+      <!-- 花费统计：总额 + 按模型花费饼图，¥/$ 可切换 -->
+      <div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 6px">
+        <div style="font-size:13px;font-weight:600" data-i18n="usage_cost_title"></div>
+        <button class="sm" id="usCostToggle" title="" style="font-family:var(--mono)">¥</button>
+      </div>
+      <div id="usCost"></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3 data-i18n="usage_quota_title"></h3>
+      <div id="usageQuotaList"></div>
+    </div>
+    <div class="row" style="gap:14px;align-items:stretch">
+      <div class="card" style="flex:1;min-width:260px"><h3 data-i18n="usage_by_caller"></h3><div id="usageByCaller"></div></div>
+      <div class="card" style="flex:1;min-width:260px"><h3 data-i18n="usage_by_provider"></h3><div id="usageByProvider"></div></div>
+      <div class="card" style="flex:1;min-width:260px"><h3 data-i18n="usage_by_model"></h3><div id="usageByModel"></div></div>
+    </div>
+    <!-- 调用明细：用量页最下方 -->
+    <div class="card" style="margin-top:14px">
+      <div class="sec-head"><h2 data-i18n="usage_log_detail"></h2></div>
+      <div style="overflow-x:auto;overflow-y:auto;max-height:560px;margin-top:8px">
+        <table class="utable"><thead id="usageHead"></thead><tbody id="usageList"></tbody></table>
+      </div>
+      <div id="usagePager" style="display:none;align-items:center;justify-content:center;gap:6px;padding:10px 0 2px"></div>
+    </div>
+  </section>
+
+  <!-- 模型价格 -->
+  <section class="page" id="page-prices">
+    <div class="spread"><div><h1 data-i18n="price_title"></h1><div class="sub" data-i18n="price_sub"></div></div>
+      <button class="sm" id="btnPriceRefresh" data-i18n="price_refresh"></button>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <input type="text" id="priceSearch" data-i18n-ph="price_search_ph" style="flex:1;min-width:220px" placeholder="">
+        <span id="priceMeta" style="opacity:.75;font-size:12px;white-space:nowrap"></span>
+      </div>
+      <div style="overflow-y:auto;max-height:calc(100vh - 300px)">
+        <style>
+          /* 价格表：fixed 布局下列宽锁定，单元格内容溢出一律截断（防撑出横向滚动条） */
+          #page-prices .utable th{white-space:normal}
+          #page-prices .utable td{overflow:hidden}
+          #page-prices .utable td>div{overflow:hidden;text-overflow:ellipsis}
+          #page-prices .utable td .badge{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+        </style>
+        <table class="utable" style="table-layout:fixed;width:100%"><thead id="priceHead"></thead><tbody id="priceList"></tbody></table>
+      </div>
+      <div class="hint" data-i18n="price_currency_note"></div>
+    </div>
+  </section>
+
+  <!-- 日志 -->
+  <section class="page" id="page-logs">
+    <div class="spread">
+      <div><h1 data-i18n="logs_title"></h1><div class="sub" data-i18n="logs_sub"></div></div>
+      <button class="sm" id="btnClearLogsView" data-i18n="logs_clear"></button>
+    </div>
+    <div id="logsBox"></div>
+  </section>
+
+  <!-- 插件 -->
+  <section class="page" id="page-plugins">
+    <div class="spread">
+      <div><h1 data-i18n="plug_title"></h1><div class="sub" data-i18n="plug_sub"></div></div>
+      <button class="primary" id="btnPluginAdd" data-i18n="plug_add"></button>
+    </div>
+    <div id="plugList"></div>
+    <div class="sec" id="plugCardsSec" style="display:none;margin-top:22px">
+      <div class="sec-head"><h2 data-i18n="plug_cards"></h2></div>
+      <div id="plugCards"></div>
+    </div>
+  </section>
+
+  <!-- 设置 -->
+  <section class="page" id="page-settings">
+    <div class="spread"><div><h1 data-i18n="set_title"></h1><div class="sub" data-i18n="set_sub"></div></div></div>
+    <div class="card" id="settingsCard"></div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end">
+      <button class="primary" id="btnSaveSettings" data-i18n="save"></button>
+    </div>
+  
+<div class="card" style="margin-top:20px">
+  <div class="row" style="margin-bottom:12px"><button>普通按钮</button><button class="primary">主要按钮</button><span class="badge ok">正常</span><span class="badge warn">警告</span><span class="badge err">错误</span><span class="badge acc">强调</span></div>
+  <div class="setting-row"><div><b>DeepSeek 令牌保活</b><div class="d">后台隐藏浏览器常驻同步令牌</div></div><div class="ctl"><label class="switch"><input type="checkbox" checked><i></i></label></div></div>
+  <div class="codebox">curl http://127.0.0.1:8687/v1/chat/completions \
+  -H "Authorization: Bearer sk-th-..."</div>
+</div>
+</section>
+</main>
+
+<!-- 添加账号模态 -->
+<div class="modal-mask" id="addModal">
+  <div class="modal">
+    <h3 id="addTitle"></h3>
+    <div id="addBody"></div>
+    <div class="foot">
+      <button id="addClose" data-i18n="cancel"></button>
+    </div>
+  </div>
+</div>
+
+<!-- 添加插件模态 -->
+<div class="modal-mask" id="plugModal">
+  <div class="modal">
+    <h3 data-i18n="plug_add"></h3>
+    <div class="tabs-mini" id="plugTabs">
+      <button data-src="market" class="on" data-i18n="plug_src_market"></button>
+      <button data-src="github" data-i18n="plug_src_github"></button>
+      <button data-src="local" data-i18n="plug_src_local"></button>
+    </div>
+    <div id="plugTabMarket"></div>
+    <div id="plugTabGithub" style="display:none">
+      <div class="field"><label data-i18n="plug_repo_label"></label><input type="text" id="plugRepoInput" data-i18n-ph="plug_repo_ph"></div>
+      <div class="field"><label data-i18n="plug_mirror_label"></label><select id="plugMirrorSel"></select></div>
+    </div>
+    <div id="plugTabLocal" style="display:none">
+      <div class="field"><label data-i18n="plug_path_label"></label><input type="text" id="plugPathInput" data-i18n-ph="plug_path_ph"></div>
+    </div>
+    <div class="hint" style="color:var(--amber)" data-i18n="plug_warn"></div>
+    <div class="foot">
+      <button id="plugCancel" data-i18n="cancel"></button>
+      <button class="primary" id="plugInstallBtn" data-i18n="plug_install"></button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+</body>
+</html>
